@@ -27,6 +27,8 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
       - name: Build
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: npx vite build --base=/${{ github.event.repository.name }}/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

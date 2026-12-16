@@ -1,5 +1,6 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
@@ -64,6 +65,32 @@ async function startServer() {
     const port = Number(process.env.PORT) || 3000;
 
     app.use(express.json({ limit: '15mb' }));
+
+    const allowedOrigins = (process.env.CORS_ORIGIN || '')
+        .split(',')
+        .map(origin => origin.trim())
+        .filter(Boolean);
+
+    app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+        const requestOrigin = req.headers.origin;
+        if (allowedOrigins.length === 0) {
+            res.setHeader('Access-Control-Allow-Origin', '*');
+        } else if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+            res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+            res.setHeader('Vary', 'Origin');
+        }
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        if (req.method === 'OPTIONS') {
+            res.status(204).end();
+            return;
+        }
+        next();
+    });
+
+    app.get('/api/health', (_req: Request, res: Response) => {
+        res.json({ ok: true });
+    });
 
     app.post('/api/analyze-postgame', async (req: Request, res: Response) => {
         try {
@@ -318,10 +345,17 @@ async function startServer() {
         app.use(vite.middlewares);
     } else {
         const distDir = path.resolve(__dirname, 'dist');
-        app.use(express.static(distDir));
-        app.get('/{*splat}', (_req: Request, res: Response) => {
-            res.sendFile(path.join(distDir, 'index.html'));
-        });
+        const indexHtmlPath = path.join(distDir, 'index.html');
+        if (fs.existsSync(indexHtmlPath)) {
+            app.use(express.static(distDir));
+            app.get('/{*splat}', (_req: Request, res: Response) => {
+                res.sendFile(indexHtmlPath);
+            });
+        } else {
+            app.get('/', (_req: Request, res: Response) => {
+                res.json({ ok: true, service: 'ravellys-team-builder-api' });
+            });
+        }
     }
 
     app.listen(port, '0.0.0.0', () => {
