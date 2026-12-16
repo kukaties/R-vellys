@@ -24,7 +24,18 @@ const CHAMPION_BY_NORMALIZED_NAME: Record<string, RegionChampion> = (() => {
 function findChampionByText(text: string): RegionChampion | null {
     const clean = text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!clean) return null;
-    return CHAMPION_BY_NORMALIZED_NAME[clean] ?? null;
+    if (CHAMPION_BY_NORMALIZED_NAME[clean]) {
+        return CHAMPION_BY_NORMALIZED_NAME[clean];
+    }
+    const allChamps = Object.values(CHAMPION_BY_NORMALIZED_NAME);
+    const prefixMatch = allChamps.find((c) =>
+        c.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(clean)
+    );
+    if (prefixMatch) return prefixMatch;
+    const substringMatch = allChamps.find((c) =>
+        c.name.toLowerCase().replace(/[^a-z0-9]/g, '').includes(clean)
+    );
+    return substringMatch ?? null;
 }
 
 export interface RoleIconInfo {
@@ -223,6 +234,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
 }) => {
     const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
     const [failedMirrorIcons, setFailedMirrorIcons] = useState<Record<string, boolean>>({});
+    const [failedChampionIcons, setFailedChampionIcons] = useState<Record<string, boolean>>({});
     const selectedRegion = useMemo(
         () => LOL_REGIONS.find((r) => r.id === selectedRegionId) ?? null,
         [selectedRegionId]
@@ -505,6 +517,9 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                     const matchedChamp = findChampionByText(mirrorValue);
                                     const iconKey = matchedChamp ? `${matchedChamp.id}-${ddVersion}` : '';
                                     const showIcon = Boolean(matchedChamp && !failedMirrorIcons[iconKey]);
+                                    const isExactMatch =
+                                        matchedChamp &&
+                                        mirrorValue.trim().toLowerCase() === matchedChamp.name.toLowerCase();
 
                                     return (
                                         <div className="flex items-center gap-2 shrink-0">
@@ -534,7 +549,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                         </span>
                                                     )
                                                 ) : (
-                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                    <div className="flex items-center gap-1.5 shrink-0 relative">
                                                         <span
                                                             className={`text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                                                                 isHellMode ? 'text-orange-400' : 'text-emerald-300'
@@ -547,6 +562,16 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                             type="text"
                                                             value={mirrorValue}
                                                             onChange={(e) => onMirrorChampionChange?.(index, e.target.value)}
+                                                            onKeyDown={(e) => {
+                                                                if (
+                                                                    (e.key === 'Tab' || e.key === 'Enter') &&
+                                                                    matchedChamp &&
+                                                                    !isExactMatch
+                                                                ) {
+                                                                    e.preventDefault();
+                                                                    onMirrorChampionChange?.(index, matchedChamp.name);
+                                                                }
+                                                            }}
                                                             onFocus={() => setFocusedIndex(index)}
                                                             onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
                                                             onMouseDown={(e) => e.stopPropagation()}
@@ -555,6 +580,16 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                             aria-label={`Mirror champion pick for ${role?.name ?? player}`}
                                                             className="w-28 sm:w-36 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
                                                         />
+                                                        {matchedChamp && mirrorValue.trim().length > 0 && !isExactMatch && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onMirrorChampionChange?.(index, matchedChamp.name)}
+                                                                className="absolute -top-6 right-0 bg-blue-900/90 text-yellow-300 text-[10px] px-1.5 py-0.5 rounded border border-yellow-500/50 shadow hover:bg-blue-800 transition-colors whitespace-nowrap z-10"
+                                                                title={`Did you mean ${matchedChamp.name}? Click to complete`}
+                                                            >
+                                                                {matchedChamp.name}? (Tab)
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 )
                                             ) : (
@@ -593,20 +628,64 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                 {championValue.trim()}
                                             </span>
                                         ) : null
-                                    ) : (
-                                        <input
-                                            type="text"
-                                            value={championValue}
-                                            onChange={(e) => onChampionChange?.(player, e.target.value)}
-                                            onFocus={() => setFocusedIndex(index)}
-                                            onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
-                                            onMouseDown={(e) => e.stopPropagation()}
-                                            placeholder="Champion..."
-                                            maxLength={28}
-                                            aria-label={`Champion for ${player}`}
-                                            className="w-32 sm:w-40 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                                        />
-                                    )
+                                    ) : (() => {
+                                        const matchedChamp = findChampionByText(championValue);
+                                        const iconKey = matchedChamp ? `${matchedChamp.id}-${ddVersion}` : '';
+                                        const showIcon = Boolean(matchedChamp && !failedChampionIcons[iconKey]);
+                                        const isExactMatch =
+                                            matchedChamp &&
+                                            championValue.trim().toLowerCase() === matchedChamp.name.toLowerCase();
+
+                                        return (
+                                            <div className="flex items-center gap-2 shrink-0 relative">
+                                                {showIcon && matchedChamp && (
+                                                    <img
+                                                        src={getChampionIconUrl(matchedChamp.id, ddVersion)}
+                                                        alt={`${matchedChamp.name} icon`}
+                                                        crossOrigin="anonymous"
+                                                        onError={() =>
+                                                            setFailedChampionIcons((prev) => ({ ...prev, [iconKey]: true }))
+                                                        }
+                                                        className={`w-7 h-7 rounded-md object-cover border shrink-0 ${
+                                                            isHellMode ? 'border-orange-500/50' : 'border-[#c89b3c]/60'
+                                                        }`}
+                                                    />
+                                                )}
+                                                <input
+                                                    type="text"
+                                                    value={championValue}
+                                                    onChange={(e) => onChampionChange?.(player, e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (
+                                                            (e.key === 'Tab' || e.key === 'Enter') &&
+                                                            matchedChamp &&
+                                                            !isExactMatch
+                                                        ) {
+                                                            e.preventDefault();
+                                                            onChampionChange?.(player, matchedChamp.name);
+                                                        }
+                                                    }}
+                                                    onFocus={() => setFocusedIndex(index)}
+                                                    onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
+                                                    onMouseDown={(e) => e.stopPropagation()}
+                                                    placeholder="Champion..."
+                                                    maxLength={28}
+                                                    aria-label={`Champion for ${player}`}
+                                                    className="w-32 sm:w-40 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                                                />
+                                                {matchedChamp && championValue.trim().length > 0 && !isExactMatch && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onChampionChange?.(player, matchedChamp.name)}
+                                                        className="absolute -top-6 right-0 bg-blue-900/90 text-yellow-300 text-[10px] px-1.5 py-0.5 rounded border border-yellow-500/50 shadow hover:bg-blue-800 transition-colors whitespace-nowrap z-10"
+                                                        title={`Did you mean ${matchedChamp.name}? Click to complete`}
+                                                    >
+                                                        {matchedChamp.name}? (Tab)
+                                                    </button>
+                                                )}
+                                            </div>
+                                        );
+                                    })()
                                 )}
                             </li>
                         );

@@ -208,6 +208,29 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
         }, spinDurationMs);
     };
 
+    const handleStopSpin = () => {
+        if (!isSpinning || activeModes.length === 0) return;
+        if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current);
+        tickTimersRef.current.forEach((t) => window.clearTimeout(t));
+        tickTimersRef.current = [];
+
+        const count = activeModes.length;
+        const winIndex = Math.floor(Math.random() * count);
+        const winner = activeModes[winIndex];
+        const sliceAngle = 360 / count;
+        const targetSliceAngle = (winIndex + 0.5) * sliceAngle;
+        const desiredMod = (360 - (targetSliceAngle % 360) + 360) % 360;
+        const currentMod = ((rotation % 360) + 360) % 360;
+        const delta = (desiredMod - currentMod + 360) % 360;
+        const finalRotation = rotation + delta;
+
+        setIsSpinning(false);
+        setRotation(finalRotation);
+        setLastSpunResult(winner.label);
+        onSelectMode(winner.label);
+        playTick(740, 0.14, 0.07);
+    };
+
     const handleAddSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const trimmed = newModeText.trim();
@@ -494,8 +517,8 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                         <div className="mt-4 flex flex-wrap items-center justify-center gap-3 w-full">
                             <button
                                 type="button"
-                                onClick={handleSpin}
-                                disabled={isSpinning || activeModes.length === 0}
+                                onClick={isSpinning ? handleStopSpin : handleSpin}
+                                disabled={activeModes.length === 0}
                                 className={`font-semibold py-2.5 px-6 rounded-lg shadow-lg transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
                                     isHellMode
                                         ? 'bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 text-white'
@@ -503,7 +526,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                 }`}
                             >
                                 <RotateCw className={`w-4 h-4 ${isSpinning ? 'animate-spin' : ''}`} />
-                                {isSpinning ? 'Spinning...' : lastSpunResult ? 'Spin Again' : 'Spin Wheel'}
+                                {isSpinning ? 'Stop!' : lastSpunResult ? 'Spin Again' : 'Spin Wheel'}
                             </button>
 
                             {lastSpunResult && !isSpinning && (
