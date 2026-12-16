@@ -264,8 +264,11 @@ const App: React.FC = () => {
     const handlePlayerNameChange = (index: number, name: string) => {
         const newPlayerInputs = [...playerInputs];
         let finalName = name;
-        if (name.trim().toLowerCase() === 'mattipatti') {
+        const normalized = name.trim().toLowerCase();
+        if (normalized === 'mattipatti') {
             finalName = 'Matti is the best';
+        } else if (normalized === 'ryne') {
+            finalName = 'rynyybnelelbellelelbelblebeabababtbyllplbde';
         }
         newPlayerInputs[index] = { ...newPlayerInputs[index], name: finalName };
         setPlayerInputs(newPlayerInputs);
@@ -351,8 +354,29 @@ const App: React.FC = () => {
         setMirrorChampions({});
         setUiPhase('submitting');
 
+        const PEKKA_TRIGGERS = new Set(['xpeka', 'pekka']);
+
+        setPlayerInputs(prev =>
+            prev.map(player => {
+                const lower = player.name.trim().toLowerCase();
+                if (PEKKA_TRIGGERS.has(lower)) {
+                    return { ...player, name: 'Ihana Pekka kulta' };
+                }
+                if (lower === 'ryne') {
+                    return { ...player, name: 'rynyybnelelbellelelbelblebeabababtbyllplbde' };
+                }
+                return player;
+            })
+        );
+
         const processedPlayerDetails: PlayerInput[] = playerInputs.map((player, index) => {
-            const trimmedName = player.name.trim();
+            let trimmedName = player.name.trim();
+            const lower = trimmedName.toLowerCase();
+            if (PEKKA_TRIGGERS.has(lower)) {
+                trimmedName = 'Ihana Pekka kulta';
+            } else if (lower === 'ryne') {
+                trimmedName = 'rynyybnelelbellelelbelblebeabababtbyllplbde';
+            }
             return {
                 name: trimmedName === '' ? `Summoner ${index + 1}` : trimmedName,
                 options: player.options,
