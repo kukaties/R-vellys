@@ -1,6 +1,9 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import html2canvas from 'html2canvas-pro';
+import { Dices, Flame, X } from 'lucide-react';
 import { TeamDisplayCard } from './components/TeamDisplayCard';
+import { ModeWheelModal, type WheelModeOption } from './components/ModeWheelModal';
+import { HellFlames } from './components/HellFlames';
 import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraIcon } from './components/Icons';
 
 interface PlayerInput {
@@ -25,6 +28,54 @@ const ROLES = [
 ];
 const ROLE_KEYS = ROLES.map(r => r.name);
 
+const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v3';
+const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
+
+const DEFAULT_WHEEL_MODES: WheelModeOption[] = [
+    { id: 'default-hardcore-ravellys', label: 'HARDCORE RÄVELLYS', enabled: true },
+    { id: 'default-nemesis-draft', label: 'Nemesis draft', enabled: true },
+    { id: 'default-standard', label: 'Standard 5v5', enabled: true },
+    { id: 'default-random-champs', label: 'Random Champions', enabled: true },
+    { id: 'default-aram', label: 'ARAM Rules', enabled: true },
+    { id: 'default-ultimate-bravery', label: 'Ultimate Bravery', enabled: true },
+    { id: 'default-mirror', label: 'Mirror Match', enabled: true },
+    { id: 'default-all-mid', label: 'All Mid', enabled: true },
+];
+
+function loadSavedWheelModes(): WheelModeOption[] {
+    try {
+        const raw = localStorage.getItem(WHEEL_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.every(item => item && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.enabled === 'boolean')) {
+                return parsed;
+            }
+        }
+        for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            const legacyRaw = localStorage.getItem(legacyKey);
+            if (legacyRaw) {
+                const legacyParsed = JSON.parse(legacyRaw);
+                if (Array.isArray(legacyParsed)) {
+                    const defaultLabels = new Set(DEFAULT_WHEEL_MODES.map(m => m.label.trim().toLowerCase()));
+                    const customModes = legacyParsed.filter(
+                        (item): item is WheelModeOption =>
+                            Boolean(item) &&
+                            typeof item.id === 'string' &&
+                            typeof item.label === 'string' &&
+                            typeof item.enabled === 'boolean' &&
+                            Boolean(item.isCustom) &&
+                            !defaultLabels.has(item.label.trim().toLowerCase())
+                    );
+                    return [...DEFAULT_WHEEL_MODES, ...customModes];
+                }
+            }
+        }
+    } catch {
+        // Fallback to defaults if storage unavailable or malformed
+    }
+    return DEFAULT_WHEEL_MODES;
+}
+
 
 const App: React.FC = () => {
     const [playerInputs, setPlayerInputs] = useState<PlayerInput[]>(
@@ -40,6 +91,59 @@ const App: React.FC = () => {
     const screenshotAreaRef = useRef<HTMLDivElement>(null);
 
     const [isScreenshotting, setIsScreenshotting] = useState<boolean>(false);
+    const [isWheelOpen, setIsWheelOpen] = useState<boolean>(false);
+    const [wheelModes, setWheelModes] = useState<WheelModeOption[]>(loadSavedWheelModes);
+    const [selectedWheelMode, setSelectedWheelMode] = useState<string | null>(null);
+    const [playerChampions, setPlayerChampions] = useState<Record<string, string>>({});
+    const [playerPreferences, setPlayerPreferences] = useState<Record<string, string[]>>({});
+    const isHellMode = selectedWheelMode?.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
+    const isNemesisMode = selectedWheelMode?.trim().toLowerCase() === 'nemesis draft';
+
+    const handleChampionChange = (playerName: string, champion: string) => {
+        setPlayerChampions(prev => ({ ...prev, [playerName]: champion }));
+    };
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(WHEEL_STORAGE_KEY, JSON.stringify(wheelModes));
+        } catch {
+            // Ignore storage write failures
+        }
+    }, [wheelModes]);
+
+    useEffect(() => {
+        document.body.classList.toggle('hell-theme', isHellMode);
+        return () => {
+            document.body.classList.remove('hell-theme');
+        };
+    }, [isHellMode]);
+
+    const handleToggleWheelMode = (id: string) => {
+        setWheelModes(prev => prev.map(m => (m.id === id ? { ...m, enabled: !m.enabled } : m)));
+    };
+
+    const handleAddWheelMode = (label: string): boolean => {
+        const normalized = label.trim().toLowerCase();
+        if (wheelModes.some(m => m.label.trim().toLowerCase() === normalized)) {
+            return false;
+        }
+        const newMode: WheelModeOption = {
+            id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            label: label.trim(),
+            enabled: true,
+            isCustom: true,
+        };
+        setWheelModes(prev => [...prev, newMode]);
+        return true;
+    };
+
+    const handleRemoveWheelMode = (id: string) => {
+        setWheelModes(prev => prev.filter(m => m.id !== id));
+    };
+
+    const handleSetAllWheelModesEnabled = (enabled: boolean) => {
+        setWheelModes(prev => prev.map(m => ({ ...m, enabled })));
+    };
 
 
     const shuffleArray = useCallback(<T,>(array: T[]): T[] => {
@@ -109,6 +213,7 @@ const App: React.FC = () => {
         setTeamA([]);
         setTeamB([]);
         setAlternates([]);
+        setPlayerPreferences({});
         setUiPhase('submitting');
 
         const processedPlayerDetails: PlayerInput[] = playerInputs.map((player, index) => {
@@ -128,34 +233,66 @@ const App: React.FC = () => {
         }
 
         setTimeout(() => {
-            const newTeamA: string[] = [];
-            const newTeamB: string[] = [];
+            const newTeamA: (string | null)[] = Array(5).fill(null);
+            const newTeamB: (string | null)[] = Array(5).fill(null);
             const assignedPlayerNames = new Set<string>();
 
-            const tryAssignPlayer = (player: PlayerInput, team: string[]) => {
-                if (player && team.length < 5 && !assignedPlayerNames.has(player.name)) {
-                    team.push(player.name);
+            const tryAssignPlayerToSlot = (player: PlayerInput, team: (string | null)[], slotIndex: number) => {
+                if (player && team[slotIndex] === null && !assignedPlayerNames.has(player.name)) {
+                    team[slotIndex] = player.name;
                     assignedPlayerNames.add(player.name);
                     return true;
                 }
                 return false;
             };
 
-            const playersByRole: { [key: string]: PlayerInput[] } = {};
-            ROLE_KEYS.forEach(role => {
-                playersByRole[role] = shuffleArray(processedPlayerDetails.filter(p => p.options.includes(role)));
-            });
+            // 10 role slots: 0..4 = Team 1 (Top..Support), 5..9 = Team 2 (Top..Support)
+            const slotToPlayer: (PlayerInput | null)[] = Array(10).fill(null);
+            const shuffledSlots = shuffleArray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
-            for (const roleKey of ROLE_KEYS) {
-                const currentRoleList = playersByRole[roleKey];
+            // Shuffle first for randomness, then prioritize players with fewer role options (e.g., 1 role before Fill)
+            const playersWithPrefs = shuffleArray(
+                processedPlayerDetails.filter(p => p.options.length > 0)
+            ).sort((a, b) => a.options.length - b.options.length);
 
-                if (currentRoleList.length > 0) {
-                    const candidate = currentRoleList.find(p => !assignedPlayerNames.has(p.name));
-                    if (candidate) tryAssignPlayer(candidate, newTeamA);
+            const tryAssignWithAugment = (player: PlayerInput, visitedSlots: Set<number>): boolean => {
+                for (const slot of shuffledSlots) {
+                    if (visitedSlots.has(slot)) continue;
+                    const slotRole = ROLE_KEYS[slot % 5];
+                    if (player.options.includes(slotRole) && slotToPlayer[slot] === null) {
+                        slotToPlayer[slot] = player;
+                        return true;
+                    }
                 }
-                if (currentRoleList.length > 0) {
-                    const candidate = currentRoleList.find(p => !assignedPlayerNames.has(p.name));
-                    if (candidate) tryAssignPlayer(candidate, newTeamB);
+                for (const slot of shuffledSlots) {
+                    if (visitedSlots.has(slot)) continue;
+                    const slotRole = ROLE_KEYS[slot % 5];
+                    if (!player.options.includes(slotRole)) continue;
+
+                    visitedSlots.add(slot);
+                    const occupant = slotToPlayer[slot];
+                    if (occupant === null || tryAssignWithAugment(occupant, visitedSlots)) {
+                        slotToPlayer[slot] = player;
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            for (const player of playersWithPrefs) {
+                if (tryAssignWithAugment(player, new Set<number>())) {
+                    assignedPlayerNames.add(player.name);
+                }
+            }
+
+            for (let slot = 0; slot < 10; slot++) {
+                const matched = slotToPlayer[slot];
+                if (matched) {
+                    if (slot < 5) {
+                        newTeamA[slot] = matched.name;
+                    } else {
+                        newTeamB[slot - 5] = matched.name;
+                    }
                 }
             }
 
@@ -163,48 +300,56 @@ const App: React.FC = () => {
                 processedPlayerDetails.filter(p => !assignedPlayerNames.has(p.name))
             );
 
-            let turnForTeamA = newTeamA.length <= newTeamB.length;
+            const emptySlotsA = shuffleArray(newTeamA.map((v, i) => (v === null ? i : -1)).filter(i => i !== -1));
+            const emptySlotsB = shuffleArray(newTeamB.map((v, i) => (v === null ? i : -1)).filter(i => i !== -1));
+            let countA = 5 - emptySlotsA.length;
+            let countB = 5 - emptySlotsB.length;
+            let turnForTeamA = countA <= countB;
 
-            while ((newTeamA.length < 5 || newTeamB.length < 5) && remainingUnassignedPlayers.length > 0) {
+            while ((emptySlotsA.length > 0 || emptySlotsB.length > 0) && remainingUnassignedPlayers.length > 0) {
                 const playerToAssign = remainingUnassignedPlayers.shift();
                 if (!playerToAssign) break;
 
-                let assignedThisTurn = false;
-                if (turnForTeamA) {
-                    if (newTeamA.length < 5) {
-                        assignedThisTurn = tryAssignPlayer(playerToAssign, newTeamA);
-                    }
-                } else {
-                    if (newTeamB.length < 5) {
-                        assignedThisTurn = tryAssignPlayer(playerToAssign, newTeamB);
-                    }
+                if (turnForTeamA && emptySlotsA.length > 0) {
+                    const slot = emptySlotsA.shift()!;
+                    tryAssignPlayerToSlot(playerToAssign, newTeamA, slot);
+                    countA++;
+                } else if (!turnForTeamA && emptySlotsB.length > 0) {
+                    const slot = emptySlotsB.shift()!;
+                    tryAssignPlayerToSlot(playerToAssign, newTeamB, slot);
+                    countB++;
+                } else if (emptySlotsA.length > 0) {
+                    const slot = emptySlotsA.shift()!;
+                    tryAssignPlayerToSlot(playerToAssign, newTeamA, slot);
+                    countA++;
+                } else if (emptySlotsB.length > 0) {
+                    const slot = emptySlotsB.shift()!;
+                    tryAssignPlayerToSlot(playerToAssign, newTeamB, slot);
+                    countB++;
                 }
 
-                if (!assignedThisTurn && remainingUnassignedPlayers.length >= 0) {
-                    if (!turnForTeamA && newTeamA.length < 5) {
-                        assignedThisTurn = tryAssignPlayer(playerToAssign, newTeamA);
-                    } else if (turnForTeamA && newTeamB.length < 5) {
-                        assignedThisTurn = tryAssignPlayer(playerToAssign, newTeamB);
-                    }
-                }
-
-                if (newTeamA.length < newTeamB.length) {
+                if (countA < countB) {
                     turnForTeamA = true;
-                } else if (newTeamB.length < newTeamA.length) {
+                } else if (countB < countA) {
                     turnForTeamA = false;
                 } else {
                     turnForTeamA = !turnForTeamA;
                 }
-
-                if (newTeamA.length >= 5 && newTeamB.length < 5) turnForTeamA = false;
-                if (newTeamB.length >= 5 && newTeamA.length < 5) turnForTeamA = true;
             }
 
+            const finalTeamA = newTeamA.filter((name): name is string => name !== null);
+            const finalTeamB = newTeamB.filter((name): name is string => name !== null);
             const newAlternates = processedPlayerDetails.filter(p => !assignedPlayerNames.has(p.name)).map(p => p.name);
 
-            setTeamA(newTeamA);
-            setTeamB(newTeamB);
+            const prefsMap: Record<string, string[]> = {};
+            processedPlayerDetails.forEach(p => {
+                prefsMap[p.name] = p.options;
+            });
+
+            setTeamA(finalTeamA);
+            setTeamB(finalTeamB);
             setAlternates(newAlternates);
+            setPlayerPreferences(prefsMap);
             setUiPhase('results');
         }, 1200);
 
@@ -229,10 +374,9 @@ const App: React.FC = () => {
         setTeamA([]);
         setTeamB([]);
         setAlternates([]);
+        setPlayerChampions({});
+        setPlayerPreferences({});
         setError(null);
-        setPlayerInputs(prevPlayerInputs =>
-            prevPlayerInputs.map(player => ({ ...player, options: [] }))
-        );
     };
 
     const handlePlayerSwap = (sourceInfo: PlayerDragInfo, targetInfo: PlayerDragInfo) => {
@@ -282,7 +426,7 @@ const App: React.FC = () => {
 
             const canvas = await html2canvas(screenshotAreaRef.current, {
                 useCORS: true,
-                backgroundColor: '#0a101f',
+                backgroundColor: isHellMode ? '#120406' : '#0a101f',
                 scale: 2,
                 logging: false,
             });
@@ -306,215 +450,354 @@ const App: React.FC = () => {
     const allPlayersHaveOptions = playerInputs.every(player => player.options.length > 0);
 
     return (
-        <div className="min-h-screen text-slate-100 p-4 sm:p-8 flex flex-col items-center selection:bg-yellow-500 selection:text-blue-900">
-            <header className="mt-6 text-center">
-                <h1
-                    className="text-4xl sm:text-5xl font-extrabold text-[#fcc96b] py-3 sm:py-5"
-                    style={{ fontFamily: '"Berlin Sans FB Demi Bold", "Berlin Sans FB Demi", "Berlin Sans FB Bold", "Berlin Sans FB", "Inter", sans-serif' }}
-                >
-                    RÄVELLYS TEAM BUILDER
-                </h1>
-            </header>
+        <div
+            className={`relative min-h-screen text-slate-100 p-4 sm:p-8 flex flex-col items-center transition-colors duration-500 ${
+                isHellMode
+                    ? 'bg-gradient-to-b from-[#130305] via-[#26060a] to-[#0a0102] selection:bg-orange-500 selection:text-white'
+                    : 'selection:bg-yellow-500 selection:text-blue-900'
+            }`}
+        >
+            {isHellMode && <HellFlames />}
 
-            <main className={`w-full max-w-2xl mb-4 transition-all duration-500 ease-in-out ${uiPhase === 'input'
-                ? 'opacity-100 translate-y-0 max-h-[2000px]'
-                : 'opacity-0 -translate-y-5 scale-95 max-h-0 pointer-events-none overflow-hidden'
-                }`}
-            >
-                <div className="p-6 sm:p-8">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                        {playerInputs.map((player, index) => {
-                            const allRolesSelected = ROLE_KEYS.every(role => player.options.includes(role));
-                            return (
-                                <div key={index} className="bg-slate-800/50 p-3 sm:p-4 rounded-lg border border-blue-800/60 shadow-md">
-                                    <input
-                                        id={`player-input-${index}`}
-                                        type="text"
-                                        value={player.name}
-                                        onChange={(e) => handlePlayerNameChange(index, e.target.value)}
-                                        onKeyDown={(e) => handlePlayerNameKeyDown(e, index)}
-                                        placeholder={`Summoner ${index + 1}`}
-                                        className="w-full p-3 bg-blue-900/60 border border-blue-700 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent text-slate-100 placeholder-blue-400 text-sm transition-colors duration-150 mb-3"
-                                        aria-label={`Summoner ${index + 1} name`}
-                                    />
-                                    <fieldset>
-                                        <legend className="sr-only">Role options for Summoner {index + 1}</legend>
-                                        <div className="flex justify-between items-center">
-                                            <div className="flex items-center space-x-2">
-                                                {ROLES.map((role) => {
-                                                    const isSelected = player.options.includes(role.name);
-                                                    return (
-                                                        <button
-                                                            key={role.name}
-                                                            type="button"
-                                                            onClick={() => handlePlayerOptionChange(index, role.name)}
-                                                            className={`w-9 h-9 p-1 rounded-md transition-all duration-200 border-2 bg-slate-900/50 ${isSelected
-                                                                ? 'border-yellow-400 scale-110 opacity-100'
-                                                                : 'border-transparent hover:border-blue-600 opacity-60 hover:opacity-100'
-                                                                }`}
-                                                            aria-pressed={isSelected}
-                                                            title={role.name}
-                                                        >
-                                                            <img src={role.imgSrc} alt={role.alt} className="w-full h-full object-contain" />
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => fillPlayerOptions(index)}
-                                                className={`py-1 px-3 rounded-md text-xs transition-colors ${allRolesSelected
-                                                    ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/50 hover:bg-yellow-500/30'
-                                                    : 'bg-blue-800/50 text-blue-200 hover:bg-blue-700/60'
-                                                    }`}
-                                                aria-pressed={allRolesSelected}
-                                                aria-label={allRolesSelected ? `Clear selected roles for Summoner ${index + 1}` : `Fill all roles for Summoner ${index + 1}`}
-                                                title={allRolesSelected ? "Clear selected roles" : "Select all roles"}
-                                            >
-                                                Fill
-                                            </button>
-                                        </div>
-                                    </fieldset>
-                                </div>
-                            );
-                        })}
-                    </div>
-
-                    {error && uiPhase === 'input' && (
-                        <div id="error-message" role="alert" className="mt-4 p-3 bg-red-700/30 text-red-300 border border-red-600/50 rounded-md flex items-center">
-                            <ExclamationTriangleIcon className="w-5 h-5 mr-2 flex-shrink-0 text-red-400" />
-                            <span>{error}</span>
-                        </div>
-                    )}
-                    <button
-                        id="draft-teams-button"
-                        onClick={handleGenerateTeams}
-                        disabled={isLoading}
-                        className="mt-6 w-full bg-[#fcc96b] hover:bg-[#eeb85a] text-blue-950 font-semibold py-3 px-6 rounded-lg shadow-lg hover:shadow-[#fcc96b]/30 transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none"
-                        aria-label="Generate Teams Button"
+            <div className="relative z-10 w-full flex flex-col items-center flex-1">
+                <header className="mt-6 text-center">
+                    <h1
+                        className={`text-4xl sm:text-5xl font-extrabold py-3 sm:py-5 transition-colors duration-300 ${
+                            isHellMode
+                                ? 'text-orange-400 drop-shadow-[0_0_20px_rgba(239,68,68,0.65)]'
+                                : 'text-[#fcc96b]'
+                        }`}
+                        style={{ fontFamily: '"Berlin Sans FB Demi Bold", "Berlin Sans FB Demi", "Berlin Sans FB Bold", "Berlin Sans FB", "Inter", sans-serif' }}
                     >
-                        {isLoading && uiPhase === 'submitting' ? (
-                            <>
-                                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-950" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                </svg>
-                                Drafting Teams...
-                            </>
-                        ) : allPlayersHaveOptions ? (
-                            <>
-                                <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                                im a silly goof
-                            </>
-                        ) : (
-                            <>
-                                <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                                Draft Teams
-                            </>
-                        )}
-                    </button>
-                </div>
-            </main>
-
-            {uiPhase === 'submitting' && isLoading && (
-                <div className="fixed inset-0 bg-blue-950/80 backdrop-blur-sm flex flex-col items-center justify-center z-50 transition-opacity duration-300 ease-in-out opacity-100" aria-live="assertive">
-                    <svg className="animate-spin h-16 w-16 text-yellow-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    <p className="mt-5 text-xl text-yellow-400 font-semibold tracking-wider">Drafting Your Champions...</p>
-                </div>
-            )}
-
-            <div
-                ref={resultsSectionRef}
-                className={`w-full max-w-5xl transition-all duration-700 ease-out ${uiPhase === 'results'
-                    ? 'opacity-100 translate-y-0 scale-100 delay-200'
-                    : 'opacity-0 translate-y-10 scale-95 pointer-events-none'
-                    }`}
-                aria-hidden={uiPhase !== 'results'}
-            >
-                {uiPhase === 'results' && (teamA.length > 0 || teamB.length > 0 || alternates.length > 0) && (
-                    <>
-                        <div ref={screenshotAreaRef} className="p-1">
-                            <section aria-label="Generated Teams" className="w-full">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 mb-8">
-                                    <TeamDisplayCard
-                                        title="Team 1"
-                                        players={teamA}
-                                        icon={<UserGroupIcon className="w-8 h-8 mr-3 text-sky-400" aria-hidden="true" />}
-                                        borderColor="border-sky-500"
-                                        playerIconColor="text-sky-300"
-                                        teamId="teamA"
-                                        onPlayerSwap={handlePlayerSwap}
-                                        isDraggable={true}
-                                        isScreenshotting={isScreenshotting}
-                                    />
-                                    <TeamDisplayCard
-                                        title="Team 2"
-                                        players={teamB}
-                                        icon={<UserGroupIcon className="w-8 h-8 mr-3 text-red-400" aria-hidden="true" />}
-                                        borderColor="border-red-500"
-                                        playerIconColor="text-red-300"
-                                        teamId="teamB"
-                                        onPlayerSwap={handlePlayerSwap}
-                                        isDraggable={true}
-                                        isScreenshotting={isScreenshotting}
-                                    />
-                                </div>
-                            </section>
-
-                            {alternates.length > 0 && (
-                                <section aria-label="Alternates" className="w-full max-w-5xl md:max-w-xl mx-auto mt-6 sm:mt-8">
-                                    <TeamDisplayCard
-                                        title="Alternates"
-                                        players={alternates}
-                                        icon={<UsersIcon className="w-8 h-8 mr-3 text-yellow-400" aria-hidden="true" />}
-                                        borderColor="border-yellow-600"
-                                        playerIconColor="text-yellow-300"
-                                        teamId="alternates"
-                                        onPlayerSwap={handlePlayerSwap}
-                                        isDraggable={true}
-                                        isScreenshotting={isScreenshotting}
-                                    />
-                                </section>
+                        RÄVELLYS TEAM BUILDER
+                    </h1>
+                    <div className="mt-1 mb-2 flex flex-wrap items-center justify-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setIsWheelOpen(true)}
+                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium text-slate-100 transition-colors shadow-sm whitespace-nowrap shrink-0 ${
+                                isHellMode
+                                    ? 'bg-red-950/75 hover:bg-red-900/80 border-red-700/80 hover:border-orange-400'
+                                    : 'bg-slate-800/80 hover:bg-slate-700/80 border-blue-700/70 hover:border-[#c89b3c]'
+                            }`}
+                        >
+                            {isHellMode ? (
+                                <Flame className="w-4 h-4 text-orange-400" aria-hidden="true" />
+                            ) : (
+                                <Dices className="w-4 h-4 text-[#fcc96b]" aria-hidden="true" />
                             )}
+                            Mode Wheel
+                        </button>
+                        {selectedWheelMode && (
+                            <div
+                                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm ${
+                                    isHellMode
+                                        ? 'bg-red-950/80 border-orange-500/80 shadow-[0_0_16px_rgba(234,88,12,0.3)]'
+                                        : 'bg-blue-950/70 border-[#c89b3c]/60'
+                                }`}
+                            >
+                                {isHellMode && <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" aria-hidden="true" />}
+                                <span className={isHellMode ? 'text-red-200' : 'text-blue-300'}>Mode:</span>
+                                <span className={`font-semibold max-w-[200px] truncate ${isHellMode ? 'text-orange-300' : 'text-[#fcc96b]'}`}>
+                                    {selectedWheelMode}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedWheelMode(null)}
+                                    className="text-blue-300 hover:text-white p-0.5 rounded transition-colors"
+                                    aria-label="Clear selected mode"
+                                    title="Clear selected mode"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </header>
+
+                <main className={`w-full max-w-2xl mb-4 transition-all duration-500 ease-in-out ${uiPhase === 'input'
+                    ? 'opacity-100 translate-y-0 max-h-[2000px]'
+                    : 'opacity-0 -translate-y-5 scale-95 max-h-0 pointer-events-none overflow-hidden'
+                    }`}
+                >
+                    <div className="p-6 sm:p-8">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                            {playerInputs.map((player, index) => {
+                                const allRolesSelected = ROLE_KEYS.every(role => player.options.includes(role));
+                                return (
+                                    <div
+                                        key={index}
+                                        className={`p-3 sm:p-4 rounded-lg border shadow-md transition-colors duration-300 ${
+                                            isHellMode
+                                                ? 'bg-stone-950/75 border-red-900/70 shadow-red-950/40'
+                                                : 'bg-slate-800/50 border-blue-800/60'
+                                        }`}
+                                    >
+                                        <input
+                                            id={`player-input-${index}`}
+                                            type="text"
+                                            value={player.name}
+                                            onChange={(e) => handlePlayerNameChange(index, e.target.value)}
+                                            onKeyDown={(e) => handlePlayerNameKeyDown(e, index)}
+                                            placeholder={`Summoner ${index + 1}`}
+                                            className={`w-full p-3 border rounded-lg focus:ring-2 focus:border-transparent text-slate-100 text-sm transition-colors duration-150 mb-3 ${
+                                                isHellMode
+                                                    ? 'bg-red-950/50 border-red-800/80 placeholder-red-300/60 focus:ring-orange-500'
+                                                    : 'bg-blue-900/60 border-blue-700 placeholder-blue-400 focus:ring-yellow-500'
+                                            }`}
+                                            aria-label={`Summoner ${index + 1} name`}
+                                        />
+                                        <fieldset>
+                                            <legend className="sr-only">Role options for Summoner {index + 1}</legend>
+                                            <div className="flex justify-between items-center">
+                                                <div className="flex items-center space-x-2">
+                                                    {ROLES.map((role) => {
+                                                        const isSelected = player.options.includes(role.name);
+                                                        return (
+                                                            <button
+                                                                key={role.name}
+                                                                type="button"
+                                                                onClick={() => handlePlayerOptionChange(index, role.name)}
+                                                                className={`w-9 h-9 p-1 rounded-md transition-all duration-200 border-2 ${
+                                                                    isHellMode ? 'bg-stone-950/80' : 'bg-slate-900/50'
+                                                                } ${isSelected
+                                                                    ? isHellMode
+                                                                        ? 'border-orange-400 scale-110 opacity-100 shadow-[0_0_10px_rgba(249,115,22,0.45)]'
+                                                                        : 'border-yellow-400 scale-110 opacity-100'
+                                                                    : isHellMode
+                                                                        ? 'border-transparent hover:border-red-600 opacity-60 hover:opacity-100'
+                                                                        : 'border-transparent hover:border-blue-600 opacity-60 hover:opacity-100'
+                                                                }`}
+                                                                aria-pressed={isSelected}
+                                                                title={role.name}
+                                                            >
+                                                                <img src={role.imgSrc} alt={role.alt} className="w-full h-full object-contain" />
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => fillPlayerOptions(index)}
+                                                    className={`py-1 px-3 rounded-md text-xs transition-colors ${allRolesSelected
+                                                        ? isHellMode
+                                                            ? 'bg-orange-500/25 text-orange-300 border border-orange-400/60 hover:bg-orange-500/35'
+                                                            : 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/50 hover:bg-yellow-500/30'
+                                                        : isHellMode
+                                                            ? 'bg-red-900/50 text-red-100 hover:bg-red-800/70'
+                                                            : 'bg-blue-800/50 text-blue-200 hover:bg-blue-700/60'
+                                                    }`}
+                                                    aria-pressed={allRolesSelected}
+                                                    aria-label={allRolesSelected ? `Clear selected roles for Summoner ${index + 1}` : `Fill all roles for Summoner ${index + 1}`}
+                                                    title={allRolesSelected ? "Clear selected roles" : "Select all roles"}
+                                                >
+                                                    Fill
+                                                </button>
+                                            </div>
+                                        </fieldset>
+                                    </div>
+                                );
+                            })}
                         </div>
 
-                        {error && uiPhase === 'results' && (
-                            <div id="error-message-results" role="alert" className="mt-4 mb-4 p-3 bg-red-700/30 text-red-300 border border-red-600/50 rounded-md flex items-center max-w-xl mx-auto">
+                        {error && uiPhase === 'input' && (
+                            <div id="error-message" role="alert" className="mt-4 p-3 bg-red-700/30 text-red-300 border border-red-600/50 rounded-md flex items-center">
                                 <ExclamationTriangleIcon className="w-5 h-5 mr-2 flex-shrink-0 text-red-400" />
                                 <span>{error}</span>
                             </div>
                         )}
+                        <button
+                            id="draft-teams-button"
+                            onClick={handleGenerateTeams}
+                            disabled={isLoading}
+                            className={`mt-6 w-full font-semibold py-3 px-6 rounded-lg shadow-lg transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-none ${
+                                isHellMode
+                                    ? 'bg-gradient-to-r from-orange-500 via-red-600 to-amber-500 hover:from-orange-400 hover:via-red-500 hover:to-amber-400 text-white shadow-red-600/40'
+                                    : 'bg-[#fcc96b] hover:bg-[#eeb85a] text-blue-950 hover:shadow-[#fcc96b]/30'
+                            }`}
+                            aria-label="Generate Teams Button"
+                        >
+                            {isLoading && uiPhase === 'submitting' ? (
+                                <>
+                                    <svg className={`animate-spin -ml-1 mr-3 h-5 w-5 ${isHellMode ? 'text-white' : 'text-blue-950'}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                    </svg>
+                                    Drafting Teams...
+                                </>
+                            ) : allPlayersHaveOptions ? (
+                                <>
+                                    <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
+                                    im a silly goof
+                                </>
+                            ) : (
+                                <>
+                                    <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
+                                    Draft Teams
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </main>
 
-                        <div className="mt-10 mb-6 text-center flex flex-col sm:flex-row justify-center items-center gap-4 sm:gap-6">
-                            <button
-                                onClick={handleReset}
-                                className="w-full sm:w-auto bg-gradient-to-r from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700 text-white font-semibold py-3 px-8 rounded-lg shadow-lg hover:shadow-cyan-500/40 transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-60 disabled:cursor-not-allowed"
-                                aria-label="Draft New Teams Button"
-                            >
-                                <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                                Draft New Teams
-                            </button>
-                            <button
-                                onClick={handleScreenshotResults}
-                                disabled={isLoading || isScreenshotting}
-                                className="w-full sm:w-auto bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-semibold py-3 px-8 rounded-lg shadow-lg hover:shadow-green-500/40 transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none disabled:hover:from-emerald-500 disabled:hover:to-green-600"
-                                aria-label="Screenshot Results Button"
-                                title="Capture team results"
-                            >
-                                <CameraIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                                {isScreenshotting ? 'Capturing...' : 'Screenshot Results'}
-                            </button>
-                        </div>
-                    </>
+                {uiPhase === 'submitting' && isLoading && (
+                    <div
+                        className={`fixed inset-0 backdrop-blur-sm flex flex-col items-center justify-center z-50 transition-opacity duration-300 ease-in-out opacity-100 ${
+                            isHellMode ? 'bg-red-950/85' : 'bg-blue-950/80'
+                        }`}
+                        aria-live="assertive"
+                    >
+                        <svg className={`animate-spin h-16 w-16 ${isHellMode ? 'text-orange-400' : 'text-yellow-500'}`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <p className={`mt-5 text-xl font-semibold tracking-wider ${isHellMode ? 'text-orange-300' : 'text-yellow-400'}`}>
+                            Drafting Your Champions...
+                        </p>
+                    </div>
                 )}
+
+                <div
+                    ref={resultsSectionRef}
+                    className={`w-full max-w-5xl transition-all duration-700 ease-out ${uiPhase === 'results'
+                        ? 'opacity-100 translate-y-0 scale-100 delay-200'
+                        : 'opacity-0 translate-y-10 scale-95 pointer-events-none'
+                        }`}
+                    aria-hidden={uiPhase !== 'results'}
+                >
+                    {uiPhase === 'results' && (teamA.length > 0 || teamB.length > 0 || alternates.length > 0) && (
+                        <>
+                            <div ref={screenshotAreaRef} className="p-1">
+                                {selectedWheelMode && (
+                                    <div className="mb-6 text-center">
+                                        <p className={`text-xs uppercase tracking-widest ${isHellMode ? 'text-red-300' : 'text-blue-300'}`}>
+                                            Rävellys Mode
+                                        </p>
+                                        <p className={`text-xl sm:text-2xl font-bold mt-0.5 ${isHellMode ? 'text-orange-400' : 'text-[#fcc96b]'}`}>
+                                            {selectedWheelMode}
+                                        </p>
+                                    </div>
+                                )}
+                                <section aria-label="Generated Teams" className="w-full">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 mb-8">
+                                        <TeamDisplayCard
+                                            title="Team 1"
+                                            players={teamA}
+                                            icon={<UserGroupIcon className={`w-8 h-8 mr-3 ${isHellMode ? 'text-orange-400' : 'text-sky-400'}`} aria-hidden="true" />}
+                                            borderColor={isHellMode ? 'border-orange-500' : 'border-sky-500'}
+                                            playerIconColor={isHellMode ? 'text-orange-300' : 'text-sky-300'}
+                                            teamId="teamA"
+                                            onPlayerSwap={handlePlayerSwap}
+                                            isDraggable={true}
+                                            isScreenshotting={isScreenshotting}
+                                            isHellMode={isHellMode}
+                                            showChampionInputs={isNemesisMode}
+                                            playerChampions={playerChampions}
+                                            onChampionChange={handleChampionChange}
+                                            roleIcons={ROLES}
+                                            allRoles={ROLES}
+                                            playerPreferences={playerPreferences}
+                                        />
+                                        <TeamDisplayCard
+                                            title="Team 2"
+                                            players={teamB}
+                                            icon={<UserGroupIcon className={`w-8 h-8 mr-3 ${isHellMode ? 'text-red-500' : 'text-red-400'}`} aria-hidden="true" />}
+                                            borderColor="border-red-500"
+                                            playerIconColor="text-red-300"
+                                            teamId="teamB"
+                                            onPlayerSwap={handlePlayerSwap}
+                                            isDraggable={true}
+                                            isScreenshotting={isScreenshotting}
+                                            isHellMode={isHellMode}
+                                            showChampionInputs={isNemesisMode}
+                                            playerChampions={playerChampions}
+                                            onChampionChange={handleChampionChange}
+                                            roleIcons={ROLES}
+                                            allRoles={ROLES}
+                                            playerPreferences={playerPreferences}
+                                        />
+                                    </div>
+                                </section>
+
+                                {alternates.length > 0 && (
+                                    <section aria-label="Alternates" className="w-full max-w-5xl md:max-w-xl mx-auto mt-6 sm:mt-8">
+                                        <TeamDisplayCard
+                                            title="Alternates"
+                                            players={alternates}
+                                            icon={<UsersIcon className={`w-8 h-8 mr-3 ${isHellMode ? 'text-amber-400' : 'text-yellow-400'}`} aria-hidden="true" />}
+                                            borderColor={isHellMode ? 'border-amber-500' : 'border-yellow-600'}
+                                            playerIconColor={isHellMode ? 'text-amber-300' : 'text-yellow-300'}
+                                            teamId="alternates"
+                                            onPlayerSwap={handlePlayerSwap}
+                                            isDraggable={true}
+                                            isScreenshotting={isScreenshotting}
+                                            isHellMode={isHellMode}
+                                            showChampionInputs={isNemesisMode}
+                                            playerChampions={playerChampions}
+                                            onChampionChange={handleChampionChange}
+                                            allRoles={ROLES}
+                                            playerPreferences={playerPreferences}
+                                        />
+                                    </section>
+                                )}
+                            </div>
+
+                            {error && uiPhase === 'results' && (
+                                <div id="error-message-results" role="alert" className="mt-4 mb-4 p-3 bg-red-700/30 text-red-300 border border-red-600/50 rounded-md flex items-center max-w-xl mx-auto">
+                                    <ExclamationTriangleIcon className="w-5 h-5 mr-2 flex-shrink-0 text-red-400" />
+                                    <span>{error}</span>
+                                </div>
+                            )}
+
+                            <div className="mt-10 mb-6 text-center flex flex-col sm:flex-row justify-center items-center gap-4 sm:gap-6">
+                                <button
+                                    onClick={handleReset}
+                                    className={`w-full sm:w-auto font-semibold py-3 px-8 rounded-lg shadow-lg transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-60 disabled:cursor-not-allowed text-white ${
+                                        isHellMode
+                                            ? 'bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-500 hover:shadow-orange-500/40'
+                                            : 'bg-gradient-to-r from-sky-500 to-cyan-600 hover:from-sky-600 hover:to-cyan-700 hover:shadow-cyan-500/40'
+                                    }`}
+                                    aria-label="Draft New Teams Button"
+                                >
+                                    <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
+                                    Draft New Teams
+                                </button>
+                                <button
+                                    onClick={handleScreenshotResults}
+                                    disabled={isLoading || isScreenshotting}
+                                    className={`w-full sm:w-auto font-semibold py-3 px-8 rounded-lg shadow-lg transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none text-white ${
+                                        isHellMode
+                                            ? 'bg-gradient-to-r from-amber-600 to-red-700 hover:from-amber-500 hover:to-red-600 hover:shadow-red-500/40'
+                                            : 'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 hover:shadow-green-500/40 disabled:hover:from-emerald-500 disabled:hover:to-green-600'
+                                    }`}
+                                    aria-label="Screenshot Results Button"
+                                    title="Capture team results"
+                                >
+                                    <CameraIcon className="w-6 h-6 mr-2" aria-hidden="true" />
+                                    {isScreenshotting ? 'Capturing...' : 'Screenshot Results'}
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                <footer className={`mt-auto pt-6 text-center text-sm transition-opacity duration-300 ${isHellMode ? 'text-red-300/80' : 'text-blue-400'} ${uiPhase === 'submitting' && isLoading ? 'opacity-0' : 'opacity-100'}`}>
+                    <p>© {new Date().getFullYear()} Made by: Ihana Pekka kulta.</p>
+                </footer>
             </div>
 
-            <footer className={`mt-auto pt-6 text-center text-blue-400 text-sm transition-opacity duration-300 ${uiPhase === 'submitting' && isLoading ? 'opacity-0' : 'opacity-100'}`}>
-                <p>© {new Date().getFullYear()} Made by: Ihana Pekka kulta.</p>
-            </footer>
+            <ModeWheelModal
+                isOpen={isWheelOpen}
+                onClose={() => setIsWheelOpen(false)}
+                modes={wheelModes}
+                onToggleMode={handleToggleWheelMode}
+                onAddMode={handleAddWheelMode}
+                onRemoveMode={handleRemoveWheelMode}
+                onSetAllEnabled={handleSetAllWheelModesEnabled}
+                selectedMode={selectedWheelMode}
+                onSelectMode={setSelectedWheelMode}
+                isHellMode={isHellMode}
+            />
         </div>
     );
 };

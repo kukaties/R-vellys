@@ -20,3 +20,77 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #f0e6d2;
 }
+
+body.hell-theme ::-webkit-scrollbar-track {
+  background: #160405;
+}
+
+body.hell-theme ::-webkit-scrollbar-thumb {
+  background: #dc2626;
+}
+
+body.hell-theme ::-webkit-scrollbar-thumb:hover {
+  background: #fb923c;
+}
+
+@keyframes flame-sway-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(-1.5%, -4px, 0) scaleY(1.07);
+    opacity: 0.88;
+  }
+}
+
+@keyframes flame-sway-fast {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(1.5%, -6px, 0) scaleY(1.12);
+    opacity: 0.94;
+  }
+}
+
+@keyframes ember-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(var(--ember-drift, 16px), -65vh, 0) scale(0.3);
+    opacity: 0;
+  }
+}
+
+.animate-flame-slow {
+  transform-origin: bottom center;
+  animation: flame-sway-slow 3.4s ease-in-out infinite;
+}
+
+.animate-flame-fast {
+  transform-origin: bottom center;
+  animation: flame-sway-fast 2.2s ease-in-out infinite;
+}
+
+.animate-ember {
+  animation: ember-rise var(--ember-duration, 5s) linear infinite;
+  animation-delay: var(--ember-delay, 0s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flame-slow,
+  .animate-flame-fast,
+  .animate-ember {
+    animation: none;
+  }
+}
