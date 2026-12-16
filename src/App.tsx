@@ -11,6 +11,7 @@ import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraI
 interface PlayerInput {
     name: string;
     options: string[];
+    secondaryOptions: string[];
 }
 
 export interface PlayerDragInfo {
@@ -79,7 +80,7 @@ function loadSavedWheelModes(): WheelModeOption[] {
 
 const App: React.FC = () => {
     const [playerInputs, setPlayerInputs] = useState<PlayerInput[]>(
-        Array(10).fill(null).map(() => ({ name: '', options: [] }))
+        Array(10).fill(null).map(() => ({ name: '', options: [], secondaryOptions: [] }))
     );
     const [teamA, setTeamA] = useState<string[]>([]);
     const [teamB, setTeamB] = useState<string[]>([]);
@@ -96,6 +97,7 @@ const App: React.FC = () => {
     const [selectedWheelMode, setSelectedWheelMode] = useState<string | null>(null);
     const [playerChampions, setPlayerChampions] = useState<Record<string, string>>({});
     const [playerPreferences, setPlayerPreferences] = useState<Record<string, string[]>>({});
+    const [playerSecondaryPreferences, setPlayerSecondaryPreferences] = useState<Record<string, string[]>>({});
     const [impostorPlayers, setImpostorPlayers] = useState<Record<string, boolean>>({});
     const [teamRegions, setTeamRegions] = useState<{ teamA: string; teamB: string }>({ teamA: '', teamB: '' });
     const [rolledChampions, setRolledChampions] = useState<Record<string, RolledChampionSlot>>({});
@@ -273,6 +275,7 @@ const App: React.FC = () => {
     const handlePlayerOptionChange = (index: number, optionValue: string) => {
         const newPlayerInputs = [...playerInputs];
         const currentOptions = newPlayerInputs[index].options;
+        const currentSecondary = newPlayerInputs[index].secondaryOptions;
         if (currentOptions.includes(optionValue)) {
             newPlayerInputs[index] = {
                 ...newPlayerInputs[index],
@@ -281,7 +284,27 @@ const App: React.FC = () => {
         } else {
             newPlayerInputs[index] = {
                 ...newPlayerInputs[index],
-                options: [...currentOptions, optionValue]
+                options: [...currentOptions, optionValue],
+                secondaryOptions: currentSecondary.filter(opt => opt !== optionValue),
+            };
+        }
+        setPlayerInputs(newPlayerInputs);
+    };
+
+    const handlePlayerSecondaryOptionChange = (index: number, optionValue: string) => {
+        const newPlayerInputs = [...playerInputs];
+        const currentOptions = newPlayerInputs[index].options;
+        const currentSecondary = newPlayerInputs[index].secondaryOptions;
+        if (currentSecondary.includes(optionValue)) {
+            newPlayerInputs[index] = {
+                ...newPlayerInputs[index],
+                secondaryOptions: currentSecondary.filter(opt => opt !== optionValue),
+            };
+        } else {
+            newPlayerInputs[index] = {
+                ...newPlayerInputs[index],
+                options: currentOptions.filter(opt => opt !== optionValue),
+                secondaryOptions: [...currentSecondary, optionValue],
             };
         }
         setPlayerInputs(newPlayerInputs);
@@ -289,10 +312,13 @@ const App: React.FC = () => {
 
     const fillPlayerOptions = (index: number) => {
         const newPlayerInputs = [...playerInputs];
-        const allRolesSelected = ROLE_KEYS.every(role => newPlayerInputs[index].options.includes(role));
+        const allRolesSelected = ROLE_KEYS.every(
+            role => newPlayerInputs[index].options.includes(role) || newPlayerInputs[index].secondaryOptions.includes(role)
+        );
         newPlayerInputs[index] = {
             ...newPlayerInputs[index],
-            options: allRolesSelected ? [] : [...ROLE_KEYS]
+            options: allRolesSelected ? [] : [...ROLE_KEYS],
+            secondaryOptions: [],
         };
         setPlayerInputs(newPlayerInputs);
     };
@@ -318,6 +344,7 @@ const App: React.FC = () => {
         setTeamB([]);
         setAlternates([]);
         setPlayerPreferences({});
+        setPlayerSecondaryPreferences({});
         setImpostorPlayers({});
         setTeamRegions({ teamA: '', teamB: '' });
         setRolledChampions({});
@@ -329,6 +356,7 @@ const App: React.FC = () => {
             return {
                 name: trimmedName === '' ? `Summoner ${index + 1}` : trimmedName,
                 options: player.options,
+                secondaryOptions: player.secondaryOptions,
             };
         });
 
@@ -345,103 +373,96 @@ const App: React.FC = () => {
             const newTeamB: (string | null)[] = Array(5).fill(null);
             const assignedPlayerNames = new Set<string>();
 
-            const tryAssignPlayerToSlot = (player: PlayerInput, team: (string | null)[], slotIndex: number) => {
-                if (player && team[slotIndex] === null && !assignedPlayerNames.has(player.name)) {
-                    team[slotIndex] = player.name;
-                    assignedPlayerNames.add(player.name);
-                    return true;
-                }
-                return false;
-            };
-
-            // 10 role slots: 0..4 = Team 1 (Top..Support), 5..9 = Team 2 (Top..Support)
-            const slotToPlayer: (PlayerInput | null)[] = Array(10).fill(null);
+            // Shuffle players and 10 lane slots (0..4 = Team 1 Top..Support, 5..9 = Team 2 Top..Support)
+            // so ties among valid assignments are randomized every draft.
+            const shuffledPlayers = shuffleArray(processedPlayerDetails);
             const shuffledSlots = shuffleArray([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
-            // Shuffle first for randomness, then prioritize players with fewer role options (e.g., 1 role before Fill)
-            const playersWithPrefs = shuffleArray(
-                processedPlayerDetails.filter(p => p.options.length > 0)
-            ).sort((a, b) => a.options.length - b.options.length);
+            // Lexicographic 3-tier weights guarantee:
+            // 1. Maximize number of players getting a PRIORITY role (1,000,000+ per player)
+            // 2. Subject to (1), maximize players getting a SECONDARY/orange role (10,000+ per player)
+            // 3. Otherwise force into remaining slots (100 per player)
+            const PRIORITY_BASE = 1_000_000;
+            const SECONDARY_BASE = 10_000;
+            const AUTOFILL_BASE = 100;
+            const MAX_SCORE = 1_001_000;
 
-            const tryAssignWithAugment = (player: PlayerInput, visitedSlots: Set<number>): boolean => {
-                for (const slot of shuffledSlots) {
-                    if (visitedSlots.has(slot)) continue;
-                    const slotRole = ROLE_KEYS[slot % 5];
-                    if (player.options.includes(slotRole) && slotToPlayer[slot] === null) {
-                        slotToPlayer[slot] = player;
-                        return true;
+            const size = Math.max(shuffledPlayers.length, 10);
+            const costMatrix: number[][] = Array.from({ length: size }, (_, rowIdx) =>
+                Array.from({ length: size }, (__, colIdx) => {
+                    if (rowIdx >= shuffledPlayers.length || colIdx >= 10) {
+                        return MAX_SCORE;
                     }
-                }
-                for (const slot of shuffledSlots) {
-                    if (visitedSlots.has(slot)) continue;
-                    const slotRole = ROLE_KEYS[slot % 5];
-                    if (!player.options.includes(slotRole)) continue;
-
-                    visitedSlots.add(slot);
-                    const occupant = slotToPlayer[slot];
-                    if (occupant === null || tryAssignWithAugment(occupant, visitedSlots)) {
-                        slotToPlayer[slot] = player;
-                        return true;
+                    const player = shuffledPlayers[rowIdx];
+                    const slotRole = ROLE_KEYS[shuffledSlots[colIdx] % 5];
+                    let score = AUTOFILL_BASE;
+                    if (player.options.includes(slotRole)) {
+                        score = PRIORITY_BASE + (6 - Math.min(5, player.options.length)) * 100;
+                    } else if (player.secondaryOptions.includes(slotRole)) {
+                        score = SECONDARY_BASE + (6 - Math.min(5, player.secondaryOptions.length)) * 100;
                     }
-                }
-                return false;
-            };
-
-            for (const player of playersWithPrefs) {
-                if (tryAssignWithAugment(player, new Set<number>())) {
-                    assignedPlayerNames.add(player.name);
-                }
-            }
-
-            for (let slot = 0; slot < 10; slot++) {
-                const matched = slotToPlayer[slot];
-                if (matched) {
-                    if (slot < 5) {
-                        newTeamA[slot] = matched.name;
-                    } else {
-                        newTeamB[slot - 5] = matched.name;
-                    }
-                }
-            }
-
-            const remainingUnassignedPlayers = shuffleArray(
-                processedPlayerDetails.filter(p => !assignedPlayerNames.has(p.name))
+                    score += Math.random();
+                    return MAX_SCORE - score;
+                })
             );
 
-            const emptySlotsA = shuffleArray(newTeamA.map((v, i) => (v === null ? i : -1)).filter(i => i !== -1));
-            const emptySlotsB = shuffleArray(newTeamB.map((v, i) => (v === null ? i : -1)).filter(i => i !== -1));
-            let countA = 5 - emptySlotsA.length;
-            let countB = 5 - emptySlotsB.length;
-            let turnForTeamA = countA <= countB;
+            // Hungarian algorithm (Kuhn-Munkres) for optimal 10x10 assignment
+            const u = new Array<number>(size + 1).fill(0);
+            const v = new Array<number>(size + 1).fill(0);
+            const p = new Array<number>(size + 1).fill(0);
+            const way = new Array<number>(size + 1).fill(0);
 
-            while ((emptySlotsA.length > 0 || emptySlotsB.length > 0) && remainingUnassignedPlayers.length > 0) {
-                const playerToAssign = remainingUnassignedPlayers.shift();
-                if (!playerToAssign) break;
+            for (let i = 1; i <= size; i++) {
+                p[0] = i;
+                let j0 = 0;
+                const minv = new Array<number>(size + 1).fill(Infinity);
+                const used = new Array<boolean>(size + 1).fill(false);
+                do {
+                    used[j0] = true;
+                    const i0 = p[j0];
+                    let delta = Infinity;
+                    let j1 = 0;
+                    for (let j = 1; j <= size; j++) {
+                        if (!used[j]) {
+                            const cur = costMatrix[i0 - 1][j - 1] - u[i0] - v[j];
+                            if (cur < minv[j]) {
+                                minv[j] = cur;
+                                way[j] = j0;
+                            }
+                            if (minv[j] < delta) {
+                                delta = minv[j];
+                                j1 = j;
+                            }
+                        }
+                    }
+                    for (let j = 0; j <= size; j++) {
+                        if (used[j]) {
+                            u[p[j]] += delta;
+                            v[j] -= delta;
+                        } else {
+                            minv[j] -= delta;
+                        }
+                    }
+                    j0 = j1;
+                } while (p[j0] !== 0);
+                do {
+                    const j1 = way[j0];
+                    p[j0] = p[j1];
+                    j0 = j1;
+                } while (j0 !== 0);
+            }
 
-                if (turnForTeamA && emptySlotsA.length > 0) {
-                    const slot = emptySlotsA.shift()!;
-                    tryAssignPlayerToSlot(playerToAssign, newTeamA, slot);
-                    countA++;
-                } else if (!turnForTeamA && emptySlotsB.length > 0) {
-                    const slot = emptySlotsB.shift()!;
-                    tryAssignPlayerToSlot(playerToAssign, newTeamB, slot);
-                    countB++;
-                } else if (emptySlotsA.length > 0) {
-                    const slot = emptySlotsA.shift()!;
-                    tryAssignPlayerToSlot(playerToAssign, newTeamA, slot);
-                    countA++;
-                } else if (emptySlotsB.length > 0) {
-                    const slot = emptySlotsB.shift()!;
-                    tryAssignPlayerToSlot(playerToAssign, newTeamB, slot);
-                    countB++;
-                }
-
-                if (countA < countB) {
-                    turnForTeamA = true;
-                } else if (countB < countA) {
-                    turnForTeamA = false;
-                } else {
-                    turnForTeamA = !turnForTeamA;
+            for (let j = 1; j <= 10; j++) {
+                const rowIdx = p[j] - 1;
+                if (rowIdx >= 0 && rowIdx < shuffledPlayers.length) {
+                    const assignedPlayer = shuffledPlayers[rowIdx];
+                    const targetSlot = shuffledSlots[j - 1];
+                    if (targetSlot < 5) {
+                        newTeamA[targetSlot] = assignedPlayer.name;
+                    } else {
+                        newTeamB[targetSlot - 5] = assignedPlayer.name;
+                    }
+                    assignedPlayerNames.add(assignedPlayer.name);
                 }
             }
 
@@ -450,14 +471,17 @@ const App: React.FC = () => {
             const newAlternates = processedPlayerDetails.filter(p => !assignedPlayerNames.has(p.name)).map(p => p.name);
 
             const prefsMap: Record<string, string[]> = {};
+            const secondaryPrefsMap: Record<string, string[]> = {};
             processedPlayerDetails.forEach(p => {
                 prefsMap[p.name] = p.options;
+                secondaryPrefsMap[p.name] = p.secondaryOptions;
             });
 
             setTeamA(finalTeamA);
             setTeamB(finalTeamB);
             setAlternates(newAlternates);
             setPlayerPreferences(prefsMap);
+            setPlayerSecondaryPreferences(secondaryPrefsMap);
             setRolledChampions(rollAllTeamChampions());
             setUiPhase('results');
         }, 1200);
@@ -491,6 +515,7 @@ const App: React.FC = () => {
         setAlternates([]);
         setPlayerChampions({});
         setPlayerPreferences({});
+        setPlayerSecondaryPreferences({});
         setImpostorPlayers({});
         setTeamRegions({ teamA: '', teamB: '' });
         setRolledChampions({});
@@ -566,7 +591,9 @@ const App: React.FC = () => {
         }
     };
 
-    const allPlayersHaveOptions = playerInputs.every(player => player.options.length > 0);
+    const allPlayersHaveOptions = playerInputs.every(
+        player => player.options.length > 0 || player.secondaryOptions.length > 0
+    );
 
     return (
         <div
@@ -651,9 +678,14 @@ const App: React.FC = () => {
                     }`}
                 >
                     <div className="p-6 sm:p-8">
+                        <p className={`text-xs text-center mb-3 ${isHellMode ? 'text-red-200/75' : 'text-blue-300/80'}`}>
+                            Left-click role: priority (yellow) · Right-click role: secondary (orange)
+                        </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                             {playerInputs.map((player, index) => {
-                                const allRolesSelected = ROLE_KEYS.every(role => player.options.includes(role));
+                                const allRolesSelected = ROLE_KEYS.every(
+                                    role => player.options.includes(role) || player.secondaryOptions.includes(role)
+                                );
                                 return (
                                     <div
                                         key={index}
@@ -682,24 +714,36 @@ const App: React.FC = () => {
                                             <div className="flex justify-between items-center">
                                                 <div className="flex items-center space-x-2">
                                                     {ROLES.map((role) => {
-                                                        const isSelected = player.options.includes(role.name);
+                                                        const isPriority = player.options.includes(role.name);
+                                                        const isSecondary = player.secondaryOptions.includes(role.name);
                                                         return (
                                                             <button
                                                                 key={role.name}
                                                                 type="button"
                                                                 onClick={() => handlePlayerOptionChange(index, role.name)}
+                                                                onContextMenu={(e) => {
+                                                                    e.preventDefault();
+                                                                    handlePlayerSecondaryOptionChange(index, role.name);
+                                                                }}
                                                                 className={`w-9 h-9 p-1 rounded-md transition-all duration-200 border-2 ${
-                                                                    isHellMode ? 'bg-stone-950/80' : 'bg-slate-900/50'
-                                                                } ${isSelected
-                                                                    ? isHellMode
-                                                                        ? 'border-orange-400 scale-110 opacity-100 shadow-[0_0_10px_rgba(249,115,22,0.45)]'
-                                                                        : 'border-yellow-400 scale-110 opacity-100'
-                                                                    : isHellMode
-                                                                        ? 'border-transparent hover:border-red-600 opacity-60 hover:opacity-100'
-                                                                        : 'border-transparent hover:border-blue-600 opacity-60 hover:opacity-100'
+                                                                    isPriority
+                                                                        ? isHellMode
+                                                                            ? 'bg-stone-950/80 border-yellow-400 scale-110 opacity-100 shadow-[0_0_10px_rgba(250,204,21,0.45)]'
+                                                                            : 'bg-slate-900/50 border-yellow-400 scale-110 opacity-100'
+                                                                        : isSecondary
+                                                                            ? 'bg-orange-500/25 border-orange-500 scale-105 opacity-100 shadow-[0_0_10px_rgba(249,115,22,0.5)]'
+                                                                            : isHellMode
+                                                                                ? 'bg-stone-950/80 border-transparent hover:border-red-600 opacity-60 hover:opacity-100'
+                                                                                : 'bg-slate-900/50 border-transparent hover:border-blue-600 opacity-60 hover:opacity-100'
                                                                 }`}
-                                                                aria-pressed={isSelected}
-                                                                title={role.name}
+                                                                aria-pressed={isPriority || isSecondary}
+                                                                title={
+                                                                    isPriority
+                                                                        ? `${role.name} (Priority - right-click for orange secondary)`
+                                                                        : isSecondary
+                                                                            ? `${role.name} (Secondary - right-click to remove)`
+                                                                            : `${role.name} (Left-click: priority, Right-click: secondary)`
+                                                                }
                                                             >
                                                                 <img src={role.imgSrc} alt={role.alt} className="w-full h-full object-contain" />
                                                             </button>
@@ -711,7 +755,7 @@ const App: React.FC = () => {
                                                     onClick={() => fillPlayerOptions(index)}
                                                     className={`py-1 px-3 rounded-md text-xs transition-colors ${allRolesSelected
                                                         ? isHellMode
-                                                            ? 'bg-orange-500/25 text-orange-300 border border-orange-400/60 hover:bg-orange-500/35'
+                                                            ? 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/60 hover:bg-yellow-500/30'
                                                             : 'bg-yellow-500/20 text-yellow-300 border border-yellow-400/50 hover:bg-yellow-500/30'
                                                         : isHellMode
                                                             ? 'bg-red-900/50 text-red-100 hover:bg-red-800/70'
@@ -719,7 +763,7 @@ const App: React.FC = () => {
                                                     }`}
                                                     aria-pressed={allRolesSelected}
                                                     aria-label={allRolesSelected ? `Clear selected roles for Summoner ${index + 1}` : `Fill all roles for Summoner ${index + 1}`}
-                                                    title={allRolesSelected ? "Clear selected roles" : "Select all roles"}
+                                                    title={allRolesSelected ? "Clear selected roles" : "Select all roles as priority"}
                                                 >
                                                     Fill
                                                 </button>
@@ -886,6 +930,7 @@ const App: React.FC = () => {
                                             roleIcons={ROLES}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            playerSecondaryPreferences={playerSecondaryPreferences}
                                             showImpostorCheckboxes={isImpostorMode}
                                             impostorPlayers={impostorPlayers}
                                             onToggleImpostor={handleToggleImpostor}
@@ -917,6 +962,7 @@ const App: React.FC = () => {
                                             roleIcons={ROLES}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            playerSecondaryPreferences={playerSecondaryPreferences}
                                             showImpostorCheckboxes={isImpostorMode}
                                             impostorPlayers={impostorPlayers}
                                             onToggleImpostor={handleToggleImpostor}
@@ -952,6 +998,7 @@ const App: React.FC = () => {
                                             onChampionChange={handleChampionChange}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            playerSecondaryPreferences={playerSecondaryPreferences}
                                             showImpostorCheckboxes={isImpostorMode}
                                             impostorPlayers={impostorPlayers}
                                             onToggleImpostor={handleToggleImpostor}

@@ -173,6 +173,7 @@ interface TeamDisplayCardProps {
     roleIcons?: RoleIconInfo[];
     allRoles?: RoleIconInfo[];
     playerPreferences?: Record<string, string[]>;
+    playerSecondaryPreferences?: Record<string, string[]>;
     showImpostorCheckboxes?: boolean;
     impostorPlayers?: Record<string, boolean>;
     onToggleImpostor?: (playerName: string) => void;
@@ -205,6 +206,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
     roleIcons,
     allRoles,
     playerPreferences = {},
+    playerSecondaryPreferences = {},
     showImpostorCheckboxes = false,
     impostorPlayers = {},
     onToggleImpostor,
@@ -363,7 +365,10 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                         const rowDraggable = isDraggable && focusedIndex !== index;
                         const role = roleIcons?.[index];
                         const selectedRoleNames = playerPreferences[player] ?? [];
-                        const preferredRoles = (allRoles ?? []).filter((r) => selectedRoleNames.includes(r.name));
+                        const secondaryRoleNames = playerSecondaryPreferences[player] ?? [];
+                        const preferredRoles = (allRoles ?? []).filter(
+                            (r) => selectedRoleNames.includes(r.name) || secondaryRoleNames.includes(r.name)
+                        );
                         const isImpostor = Boolean(showImpostorCheckboxes && impostorPlayers[player]);
                         return (
                             <li
@@ -452,19 +457,24 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                 {allRoles && preferredRoles.length > 0 && (
                                     <div
                                         className="flex items-center gap-1 shrink-0"
-                                        title={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
-                                        aria-label={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
+                                        title={`Priority: ${selectedRoleNames.join(', ') || 'None'} | Secondary: ${secondaryRoleNames.join(', ') || 'None'}`}
+                                        aria-label={`Selected roles for ${player}`}
                                     >
                                         {preferredRoles.map((prefRole) => {
+                                            const isSecondary = secondaryRoleNames.includes(prefRole.name);
                                             const isAssignedMatch = role?.name === prefRole.name;
                                             return (
                                                 <img
                                                     key={prefRole.name}
                                                     src={prefRole.imgSrc}
                                                     alt={prefRole.name}
-                                                    title={prefRole.name}
-                                                    className={`w-4 h-4 object-contain transition-opacity ${
-                                                        isAssignedMatch ? 'opacity-100' : 'opacity-65'
+                                                    title={isSecondary ? `${prefRole.name} (Secondary)` : `${prefRole.name} (Priority)`}
+                                                    className={`object-contain transition-opacity ${
+                                                        isSecondary
+                                                            ? 'w-5 h-5 p-0.5 rounded bg-orange-500/25 ring-1 ring-orange-500/90 opacity-95'
+                                                            : isAssignedMatch
+                                                                ? 'w-4 h-4 opacity-100'
+                                                                : 'w-4 h-4 opacity-65'
                                                     }`}
                                                 />
                                             );
