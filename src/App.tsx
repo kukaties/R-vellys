@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import html2canvas from 'html2canvas-pro';
-import { Dices, Flame, X } from 'lucide-react';
+import { Dices, Flame, X, Upload } from 'lucide-react';
 import { TeamDisplayCard } from './components/TeamDisplayCard';
 import { ModeWheelModal, getModeDescription, type WheelModeOption } from './components/ModeWheelModal';
+import { AfterGameScreenshotModal } from './components/AfterGameScreenshotModal';
 import { HellFlames } from './components/HellFlames';
 import { DEFAULT_DDRAGON_VERSION } from './data/lolRegions';
 import { LANE_ROLES, ROLE_CHAMPIONS, type RolledChampionSlot } from './data/lolRoleChampions';
@@ -92,6 +93,7 @@ const App: React.FC = () => {
     const screenshotAreaRef = useRef<HTMLDivElement>(null);
 
     const [isScreenshotting, setIsScreenshotting] = useState<boolean>(false);
+    const [isAfterGameModalOpen, setIsAfterGameModalOpen] = useState<boolean>(false);
     const [isWheelOpen, setIsWheelOpen] = useState<boolean>(false);
     const [wheelModes, setWheelModes] = useState<WheelModeOption[]>(loadSavedWheelModes);
     const [selectedWheelMode, setSelectedWheelMode] = useState<string | null>(null);
@@ -1041,6 +1043,21 @@ const App: React.FC = () => {
                                     <CameraIcon className="w-6 h-6 mr-2" aria-hidden="true" />
                                     {isScreenshotting ? 'Capturing...' : 'Screenshot Results'}
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAfterGameModalOpen(true)}
+                                    disabled={isLoading}
+                                    className={`w-full sm:w-auto font-semibold py-3 px-8 rounded-lg shadow-lg transition-all duration-300 ease-in-out flex items-center justify-center text-lg disabled:opacity-50 disabled:cursor-not-allowed text-white ${
+                                        isHellMode
+                                            ? 'bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 hover:shadow-orange-500/40'
+                                            : 'bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 hover:shadow-indigo-500/40'
+                                    }`}
+                                    aria-label="After Game Screenshot Button"
+                                    title="Extract players, champions, and roles from post-game screenshot"
+                                >
+                                    <Upload className="w-5 h-5 mr-2" aria-hidden="true" />
+                                    After Game Screenshot
+                                </button>
                             </div>
                         </>
                     )}
@@ -1061,6 +1078,13 @@ const App: React.FC = () => {
                 onSetAllEnabled={handleSetAllWheelModesEnabled}
                 selectedMode={selectedWheelMode}
                 onSelectMode={setSelectedWheelMode}
+                isHellMode={isHellMode}
+            />
+
+            <AfterGameScreenshotModal
+                isOpen={isAfterGameModalOpen}
+                onClose={() => setIsAfterGameModalOpen(false)}
+                draftedPlayers={[...teamA, ...teamB, ...alternates]}
                 isHellMode={isHellMode}
             />
         </div>
