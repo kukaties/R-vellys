@@ -11,6 +11,8 @@ export interface WheelModeOption {
 const MODE_DESCRIPTIONS: Record<string, string> = {
     'hardcore rävellys': 'Pick your strongest champions and hold nothing back.',
     'nemesis draft': 'Decide what champions your opponents have to play.',
+    'impostor': "Each team picks one impostor after the draft. The impostor joins the opposite team's call and tries to help them win instead.",
+    'region draft': "Each team chooses a League of Legends region after the draft. Everyone on the team must pick champions from that region.",
     'standard 5v5': "Classic 5v5 Summoner's Rift custom game with standard draft or blind pick.",
     'random champions': 'Every player gets a random champion to play.',
     'aram rules': "All Random, All Mid rules on Summoner's Rift — stay mid and fight.",
@@ -96,6 +98,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     const [isSpinning, setIsSpinning] = useState(false);
     const [lastSpunResult, setLastSpunResult] = useState<string | null>(selectedMode);
     const [isMuted, setIsMuted] = useState(false);
+    const [hoveredMode, setHoveredMode] = useState<WheelModeOption | null>(null);
 
     const spinTimeoutRef = useRef<number | null>(null);
     const tickTimersRef = useRef<number[]>([]);
@@ -103,10 +106,16 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     const inputRef = useRef<HTMLInputElement>(null);
 
     const activeModes = useMemo(() => modes.filter((m) => m.enabled), [modes]);
+    const hoveredModeDescription =
+        hoveredMode && !hoveredMode.isCustom ? getModeDescription(hoveredMode.label) : null;
 
     useEffect(() => {
         setLastSpunResult(selectedMode);
     }, [selectedMode]);
+
+    useEffect(() => {
+        if (!isOpen) setHoveredMode(null);
+    }, [isOpen]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -189,6 +198,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
 
         const spinDurationMs = 4000;
         setIsSpinning(true);
+        setHoveredMode(null);
         setLastSpunResult(null);
         setRotation(nextRotation);
         scheduleSpinTicks(spinDurationMs, count);
@@ -337,7 +347,14 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                 ) : (
                                     <svg viewBox="0 0 400 400" className="w-full h-full">
                                         {activeModes.length === 1 ? (
-                                            <g>
+                                            <g
+                                                onMouseEnter={() => {
+                                                    if (!isSpinning) setHoveredMode(activeModes[0]);
+                                                }}
+                                                onMouseLeave={() =>
+                                                    setHoveredMode((prev) => (prev?.id === activeModes[0].id ? null : prev))
+                                                }
+                                            >
                                                 <circle
                                                     cx="200"
                                                     cy="200"
@@ -366,10 +383,16 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                 const endAngle = (idx + 1) * sliceAngle;
                                                 const midAngle = startAngle + sliceAngle / 2;
                                                 const isHardcoreSlice = mode.label.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
+                                                const isImpostorSlice = mode.label.trim().toLowerCase() === 'impostor';
+                                                const isRegionSlice = mode.label.trim().toLowerCase() === 'region draft';
                                                 const palette = isHellMode ? HELL_SLICE_COLORS : SLICE_COLORS;
                                                 const fill = isHardcoreSlice && !isHellMode
                                                     ? '#7f1d1d'
-                                                    : palette[idx % palette.length];
+                                                    : isImpostorSlice && !isHellMode
+                                                        ? '#166534'
+                                                        : isRegionSlice && !isHellMode
+                                                            ? '#155e75'
+                                                            : palette[idx % palette.length];
                                                 const sliceStroke = isHellMode
                                                     ? HELL_SLICE_ACCENT_BORDERS
                                                     : SLICE_ACCENT_BORDERS;
@@ -384,7 +407,15 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                     activeModes.length > 10 ? 12 : activeModes.length > 6 ? 14 : 15.5;
 
                                                 return (
-                                                    <g key={mode.id}>
+                                                    <g
+                                                        key={mode.id}
+                                                        onMouseEnter={() => {
+                                                            if (!isSpinning) setHoveredMode(mode);
+                                                        }}
+                                                        onMouseLeave={() =>
+                                                            setHoveredMode((prev) => (prev?.id === mode.id ? null : prev))
+                                                        }
+                                                    >
                                                         <path
                                                             d={createSlicePath(200, 200, 198, startAngle, endAngle)}
                                                             fill={fill}
@@ -562,56 +593,98 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                         </form>
 
                         {/* Checkbox List */}
-                        <ul className="space-y-1.5 max-h-[420px] overflow-y-auto pr-1 flex-1">
+                        <ul className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1 flex-1">
                             {modes.length === 0 ? (
                                 <li className="text-sm text-blue-400 italic py-6 text-center">
                                     No modes yet. Add one above!
                                 </li>
                             ) : (
-                                modes.map((mode) => (
-                                    <li
-                                        key={mode.id}
-                                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
-                                            mode.enabled
-                                                ? 'bg-blue-950/60 border-blue-700/70 text-slate-100'
-                                                : 'bg-slate-900/40 border-slate-800 text-slate-400'
-                                        }`}
-                                    >
-                                        <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                checked={mode.enabled}
-                                                onChange={() => onToggleMode(mode.id)}
-                                                disabled={isSpinning}
-                                                className="sr-only"
-                                            />
-                                            <span
-                                                className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
-                                                    mode.enabled
-                                                        ? 'bg-[#fcc96b] border-[#fcc96b] text-blue-950'
-                                                        : 'bg-slate-900 border-blue-700'
-                                                }`}
-                                            >
-                                                {mode.enabled && <Check className="w-3 h-3 stroke-[3]" />}
-                                            </span>
-                                            <span className="text-sm truncate">{mode.label}</span>
-                                        </label>
-                                        {mode.isCustom && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onRemoveMode(mode.id)}
-                                                disabled={isSpinning}
-                                                className="p-1 text-slate-400 hover:text-red-400 rounded transition-colors disabled:opacity-40 shrink-0"
-                                                title={`Remove ${mode.label}`}
-                                                aria-label={`Remove ${mode.label}`}
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        )}
-                                    </li>
-                                ))
+                                modes.map((mode) => {
+                                    const description = !mode.isCustom ? getModeDescription(mode.label) : null;
+                                    return (
+                                        <li
+                                            key={mode.id}
+                                            onMouseEnter={() => setHoveredMode(mode)}
+                                            onMouseLeave={() =>
+                                                setHoveredMode((prev) => (prev?.id === mode.id ? null : prev))
+                                            }
+                                            title={description ?? undefined}
+                                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
+                                                mode.enabled
+                                                    ? 'bg-blue-950/60 border-blue-700/70 text-slate-100 hover:border-[#c89b3c]/70'
+                                                    : 'bg-slate-900/40 border-slate-800 text-slate-400 hover:border-slate-600'
+                                            }`}
+                                        >
+                                            <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer select-none">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={mode.enabled}
+                                                    onChange={() => onToggleMode(mode.id)}
+                                                    onFocus={() => setHoveredMode(mode)}
+                                                    onBlur={() =>
+                                                        setHoveredMode((prev) => (prev?.id === mode.id ? null : prev))
+                                                    }
+                                                    disabled={isSpinning}
+                                                    className="sr-only"
+                                                />
+                                                <span
+                                                    className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                                                        mode.enabled
+                                                            ? 'bg-[#fcc96b] border-[#fcc96b] text-blue-950'
+                                                            : 'bg-slate-900 border-blue-700'
+                                                    }`}
+                                                >
+                                                    {mode.enabled && <Check className="w-3 h-3 stroke-[3]" />}
+                                                </span>
+                                                <span className="text-sm truncate">{mode.label}</span>
+                                            </label>
+                                            {mode.isCustom && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onRemoveMode(mode.id)}
+                                                    disabled={isSpinning}
+                                                    className="p-1 text-slate-400 hover:text-red-400 rounded transition-colors disabled:opacity-40 shrink-0"
+                                                    title={`Remove ${mode.label}`}
+                                                    aria-label={`Remove ${mode.label}`}
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                        </li>
+                                    );
+                                })
                             )}
                         </ul>
+
+                        {/* Hover Explanation Box */}
+                        <div
+                            className={`mt-3 pt-3 border-t min-h-[62px] flex flex-col justify-center ${
+                                isHellMode ? 'border-red-900/60' : 'border-blue-900/60'
+                            }`}
+                        >
+                            {hoveredMode && hoveredModeDescription ? (
+                                <>
+                                    <p
+                                        className={`text-xs font-bold uppercase tracking-wide truncate ${
+                                            isHellMode ? 'text-orange-400' : 'text-[#fcc96b]'
+                                        }`}
+                                    >
+                                        {hoveredMode.label}
+                                    </p>
+                                    <p
+                                        className={`text-xs sm:text-sm mt-0.5 leading-snug ${
+                                            isHellMode ? 'text-red-100/90' : 'text-blue-100/90'
+                                        }`}
+                                    >
+                                        {hoveredModeDescription}
+                                    </p>
+                                </>
+                            ) : (
+                                <p className={`text-xs italic ${isHellMode ? 'text-red-300/60' : 'text-blue-300/70'}`}>
+                                    Hover a mode to see its rules.
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

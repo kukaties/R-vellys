@@ -4,6 +4,7 @@ import { Dices, Flame, X } from 'lucide-react';
 import { TeamDisplayCard } from './components/TeamDisplayCard';
 import { ModeWheelModal, getModeDescription, type WheelModeOption } from './components/ModeWheelModal';
 import { HellFlames } from './components/HellFlames';
+import { DEFAULT_DDRAGON_VERSION } from './data/lolRegions';
 import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraIcon } from './components/Icons';
 
 interface PlayerInput {
@@ -28,18 +29,18 @@ const ROLES = [
 ];
 const ROLE_KEYS = ROLES.map(r => r.name);
 
-const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v3';
-const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
+const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v5';
+const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v4', 'ravellys_wheel_modes_v3', 'ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
 
 const DEFAULT_WHEEL_MODES: WheelModeOption[] = [
     { id: 'default-hardcore-ravellys', label: 'HARDCORE RÄVELLYS', enabled: true },
     { id: 'default-nemesis-draft', label: 'Nemesis draft', enabled: true },
+    { id: 'default-impostor', label: 'Impostor', enabled: true },
+    { id: 'default-region-draft', label: 'Region draft', enabled: true },
     { id: 'default-standard', label: 'Standard 5v5', enabled: true },
     { id: 'default-random-champs', label: 'Random Champions', enabled: true },
     { id: 'default-aram', label: 'ARAM Rules', enabled: true },
     { id: 'default-ultimate-bravery', label: 'Ultimate Bravery', enabled: true },
-    { id: 'default-mirror', label: 'Mirror Match', enabled: true },
-    { id: 'default-all-mid', label: 'All Mid', enabled: true },
 ];
 
 function loadSavedWheelModes(): WheelModeOption[] {
@@ -96,13 +97,43 @@ const App: React.FC = () => {
     const [selectedWheelMode, setSelectedWheelMode] = useState<string | null>(null);
     const [playerChampions, setPlayerChampions] = useState<Record<string, string>>({});
     const [playerPreferences, setPlayerPreferences] = useState<Record<string, string[]>>({});
+    const [impostorPlayers, setImpostorPlayers] = useState<Record<string, boolean>>({});
+    const [teamRegions, setTeamRegions] = useState<{ teamA: string; teamB: string }>({ teamA: '', teamB: '' });
+    const [ddVersion, setDdVersion] = useState<string>(DEFAULT_DDRAGON_VERSION);
     const isHellMode = selectedWheelMode?.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
     const isNemesisMode = selectedWheelMode?.trim().toLowerCase() === 'nemesis draft';
+    const isImpostorMode = selectedWheelMode?.trim().toLowerCase() === 'impostor';
+    const isRegionDraftMode = selectedWheelMode?.trim().toLowerCase() === 'region draft';
     const selectedModeDescription = getModeDescription(selectedWheelMode);
 
     const handleChampionChange = (playerName: string, champion: string) => {
         setPlayerChampions(prev => ({ ...prev, [playerName]: champion }));
     };
+
+    const handleToggleImpostor = (playerName: string) => {
+        setImpostorPlayers(prev => ({ ...prev, [playerName]: !prev[playerName] }));
+    };
+
+    const handleSelectTeamRegion = (teamKey: 'teamA' | 'teamB', regionId: string) => {
+        setTeamRegions(prev => ({ ...prev, [teamKey]: regionId }));
+    };
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch('https://ddragon.leagueoflegends.com/api/versions.json')
+            .then(res => (res.ok ? res.json() : null))
+            .then((versions: unknown) => {
+                if (!cancelled && Array.isArray(versions) && typeof versions[0] === 'string') {
+                    setDdVersion(versions[0]);
+                }
+            })
+            .catch(() => {
+                // Keep fallback Data Dragon version if network fails
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         try {
@@ -215,6 +246,8 @@ const App: React.FC = () => {
         setTeamB([]);
         setAlternates([]);
         setPlayerPreferences({});
+        setImpostorPlayers({});
+        setTeamRegions({ teamA: '', teamB: '' });
         setUiPhase('submitting');
 
         const processedPlayerDetails: PlayerInput[] = playerInputs.map((player, index) => {
@@ -377,6 +410,8 @@ const App: React.FC = () => {
         setAlternates([]);
         setPlayerChampions({});
         setPlayerPreferences({});
+        setImpostorPlayers({});
+        setTeamRegions({ teamA: '', teamB: '' });
         setError(null);
     };
 
@@ -714,6 +749,13 @@ const App: React.FC = () => {
                                             roleIcons={ROLES}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            showImpostorCheckboxes={isImpostorMode}
+                                            impostorPlayers={impostorPlayers}
+                                            onToggleImpostor={handleToggleImpostor}
+                                            showRegionSelector={isRegionDraftMode}
+                                            selectedRegionId={teamRegions.teamA}
+                                            onSelectRegion={(regionId) => handleSelectTeamRegion('teamA', regionId)}
+                                            ddVersion={ddVersion}
                                         />
                                         <TeamDisplayCard
                                             title="Team 2"
@@ -732,6 +774,13 @@ const App: React.FC = () => {
                                             roleIcons={ROLES}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            showImpostorCheckboxes={isImpostorMode}
+                                            impostorPlayers={impostorPlayers}
+                                            onToggleImpostor={handleToggleImpostor}
+                                            showRegionSelector={isRegionDraftMode}
+                                            selectedRegionId={teamRegions.teamB}
+                                            onSelectRegion={(regionId) => handleSelectTeamRegion('teamB', regionId)}
+                                            ddVersion={ddVersion}
                                         />
                                     </div>
                                 </section>
@@ -754,6 +803,9 @@ const App: React.FC = () => {
                                             onChampionChange={handleChampionChange}
                                             allRoles={ROLES}
                                             playerPreferences={playerPreferences}
+                                            showImpostorCheckboxes={isImpostorMode}
+                                            impostorPlayers={impostorPlayers}
+                                            onToggleImpostor={handleToggleImpostor}
                                         />
                                     </section>
                                 )}

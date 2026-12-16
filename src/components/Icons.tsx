@@ -36,3 +36,37 @@ export const CameraIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
         <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
     </svg>
 );
+
+export const TrollFaceIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" {...props}>
+        {/* Pointy troll ears */}
+        <path d="M5 14L1 9.5L7.5 11.5Z" fill="#84cc16" stroke="#1a2e05" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M27 14L31 9.5L24.5 11.5Z" fill="#84cc16" stroke="#1a2e05" strokeWidth="1.4" strokeLinejoin="round" />
+        {/* Head */}
+        <path
+            d="M7 13C7 7.8 11 5 16 5C21 5 25 7.8 25 13C25 20.5 21.8 27 16 27C10.2 27 7 20.5 7 13Z"
+            fill="#a3e635"
+            stroke="#1a2e05"
+            strokeWidth="1.6"
+        />
+        {/* Mischievous slanted eyebrows */}
+        <path d="M9.5 11.2L14 13" stroke="#1a2e05" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M22.5 11.2L18 13" stroke="#1a2e05" strokeWidth="1.7" strokeLinecap="round" />
+        {/* Glowing mischievous eyes */}
+        <ellipse cx="12" cy="14.5" rx="1.8" ry="1.4" fill="#fef08a" stroke="#1a2e05" strokeWidth="1" />
+        <circle cx="12.3" cy="14.5" r="0.7" fill="#dc2626" />
+        <ellipse cx="20" cy="14.5" rx="1.8" ry="1.4" fill="#fef08a" stroke="#1a2e05" strokeWidth="1" />
+        <circle cx="19.7" cy="14.5" r="0.7" fill="#dc2626" />
+        {/* Pointy nose */}
+        <path d="M16 14.5L14.8 18H17.2Z" fill="#65a30d" stroke="#1a2e05" strokeWidth="1" strokeLinejoin="round" />
+        {/* Big cheeky toothy troll smirk */}
+        <path
+            d="M10.5 20.2C12.5 23.2 19.5 23.2 21.5 20.2C18.5 21.1 13.5 21.1 10.5 20.2Z"
+            fill="#fef9c3"
+            stroke="#1a2e05"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+        />
+        <path d="M13.5 20.8V22.3M16 21V22.6M18.5 20.8V22.3" stroke="#1a2e05" strokeWidth="0.9" />
+    </svg>
+);

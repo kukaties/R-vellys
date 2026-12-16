@@ -87,10 +87,24 @@ body.hell-theme ::-webkit-scrollbar-thumb:hover {
   animation-delay: var(--ember-delay, 0s);
 }
 
+@keyframes troll-wiggle {
+  0%, 100% {
+    transform: rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: rotate(8deg) scale(1.1);
+  }
+}
+
+.animate-troll-wiggle {
+  animation: troll-wiggle 1.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-flame-slow,
   .animate-flame-fast,
-  .animate-ember {
+  .animate-ember,
+  .animate-troll-wiggle {
     animation: none;
   }
 }
