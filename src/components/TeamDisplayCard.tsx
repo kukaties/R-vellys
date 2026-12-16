@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, Shuffle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Check, Shuffle, RotateCw } from 'lucide-react';
 import { UserIcon, TrollFaceIcon } from './Icons';
 import {
     LOL_REGIONS,
@@ -7,7 +7,25 @@ import {
     getChampionIconUrl,
     type RegionChampion,
 } from '../data/lolRegions';
+import { ROLE_CHAMPIONS, type RolledChampionSlot } from '../data/lolRoleChampions';
 import type { PlayerDragInfo } from '../App';
+
+const CHAMPION_BY_NORMALIZED_NAME: Record<string, RegionChampion> = (() => {
+    const map: Record<string, RegionChampion> = {};
+    const add = (champ: RegionChampion) => {
+        const clean = champ.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (!map[clean]) map[clean] = champ;
+    };
+    LOL_REGIONS.forEach((r) => r.champions.forEach(add));
+    Object.values(ROLE_CHAMPIONS).forEach((list) => list.forEach(add));
+    return map;
+})();
+
+function findChampionByText(text: string): RegionChampion | null {
+    const clean = text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!clean) return null;
+    return CHAMPION_BY_NORMALIZED_NAME[clean] ?? null;
+}
 
 export interface RoleIconInfo {
     name: string;
@@ -67,6 +85,77 @@ const ChampionTile: React.FC<{
     );
 };
 
+const RolledChampionBadge: React.FC<{
+    slot: RolledChampionSlot;
+    ddVersion: string;
+    isHellMode: boolean;
+    isScreenshotting: boolean;
+    onReroll: () => void;
+}> = ({ slot, ddVersion, isHellMode, isScreenshotting, onReroll }) => {
+    const [imgFailed, setImgFailed] = useState(false);
+    const { champion, rerollsLeft } = slot;
+    const initials = champion.name
+        .split(/[\s'&.-]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+
+    return (
+        <div className="flex items-center gap-2 shrink-0">
+            {imgFailed ? (
+                <div
+                    className={`w-8 h-8 rounded-md flex items-center justify-center text-[11px] font-bold border shrink-0 ${
+                        isHellMode
+                            ? 'bg-red-950 border-orange-500/70 text-orange-300'
+                            : 'bg-blue-950 border-[#c89b3c]/70 text-[#fcc96b]'
+                    }`}
+                    aria-hidden="true"
+                >
+                    {initials}
+                </div>
+            ) : (
+                <img
+                    key={`${champion.id}-${ddVersion}`}
+                    src={getChampionIconUrl(champion.id, ddVersion)}
+                    alt={`${champion.name} icon`}
+                    crossOrigin="anonymous"
+                    onError={() => setImgFailed(true)}
+                    className={`w-8 h-8 rounded-md object-cover border shrink-0 ${
+                        isHellMode ? 'border-orange-500/50' : 'border-[#c89b3c]/60'
+                    }`}
+                />
+            )}
+            <span
+                className={`text-xs sm:text-sm font-semibold max-w-[100px] sm:max-w-[115px] truncate ${
+                    isHellMode ? 'text-orange-300' : 'text-[#fcc96b]'
+                }`}
+                title={champion.name}
+            >
+                {champion.name}
+            </span>
+            {!isScreenshotting && (
+                <button
+                    type="button"
+                    onClick={onReroll}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    disabled={rerollsLeft <= 0}
+                    title={rerollsLeft > 0 ? `Reroll champion (${rerollsLeft} left)` : 'No rerolls left'}
+                    aria-label={rerollsLeft > 0 ? `Reroll ${champion.name} (${rerollsLeft} left)` : 'No rerolls left'}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                        isHellMode
+                            ? 'bg-red-950/80 hover:bg-red-900/90 border-red-700/80 text-orange-200'
+                            : 'bg-blue-950/80 hover:bg-blue-900/90 border-blue-700/80 text-blue-100 hover:border-[#c89b3c]'
+                    }`}
+                >
+                    <RotateCw className="w-3 h-3" aria-hidden="true" />
+                    <span>{rerollsLeft}</span>
+                </button>
+            )}
+        </div>
+    );
+};
+
 interface TeamDisplayCardProps {
     title: string;
     players: string[];
@@ -91,6 +180,12 @@ interface TeamDisplayCardProps {
     selectedRegionId?: string;
     onSelectRegion?: (regionId: string) => void;
     ddVersion?: string;
+    showRolledChampions?: boolean;
+    rolledChampions?: Record<string, RolledChampionSlot>;
+    onRerollChampion?: (teamId: 'teamA' | 'teamB', slotIndex: number) => void;
+    showMirrorMode?: boolean;
+    mirrorChampions?: Record<number, string>;
+    onMirrorChampionChange?: (slotIndex: number, champion: string) => void;
 }
 
 export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
@@ -117,9 +212,19 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
     selectedRegionId = '',
     onSelectRegion,
     ddVersion = DEFAULT_DDRAGON_VERSION,
+    showRolledChampions = false,
+    rolledChampions = {},
+    onRerollChampion,
+    showMirrorMode = false,
+    mirrorChampions = {},
+    onMirrorChampionChange,
 }) => {
     const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
-    const selectedRegion = LOL_REGIONS.find((r) => r.id === selectedRegionId) ?? null;
+    const [failedMirrorIcons, setFailedMirrorIcons] = useState<Record<string, boolean>>({});
+    const selectedRegion = useMemo(
+        () => LOL_REGIONS.find((r) => r.id === selectedRegionId) ?? null,
+        [selectedRegionId]
+    );
 
     const handleRandomRegion = () => {
         if (!onSelectRegion) return;
@@ -130,7 +235,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
 
     const handleDragStart = (event: React.DragEvent<HTMLLIElement>, playerName: string, playerIndex: number) => {
         if (!isDraggable) return;
-        if ((event.target as HTMLElement).closest('input, label')) {
+        if ((event.target as HTMLElement).closest('input, label, button')) {
             event.preventDefault();
             return;
         }
@@ -344,39 +449,132 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                     )}
                                 </div>
 
-                                {allRoles && (
-                                    preferredRoles.length > 0 ? (
-                                        <div
-                                            className="flex items-center gap-1 shrink-0"
-                                            title={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
-                                            aria-label={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
-                                        >
-                                            {preferredRoles.map((prefRole) => {
-                                                const isAssignedMatch = role?.name === prefRole.name;
-                                                return (
-                                                    <img
-                                                        key={prefRole.name}
-                                                        src={prefRole.imgSrc}
-                                                        alt={prefRole.name}
-                                                        title={prefRole.name}
-                                                        className={`w-4 h-4 object-contain transition-opacity ${
-                                                            isAssignedMatch ? 'opacity-100' : 'opacity-65'
-                                                        }`}
-                                                    />
-                                                );
-                                            })}
-                                        </div>
-                                    ) : (
-                                        <span
-                                            className={`text-xs italic shrink-0 ${
-                                                isHellMode ? 'text-red-300/60' : 'text-slate-400'
-                                            }`}
-                                            title="No roles selected"
-                                        >
-                                            Any
-                                        </span>
-                                    )
+                                {allRoles && preferredRoles.length > 0 && (
+                                    <div
+                                        className="flex items-center gap-1 shrink-0"
+                                        title={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
+                                        aria-label={`Selected roles: ${preferredRoles.map((r) => r.name).join(', ')}`}
+                                    >
+                                        {preferredRoles.map((prefRole) => {
+                                            const isAssignedMatch = role?.name === prefRole.name;
+                                            return (
+                                                <img
+                                                    key={prefRole.name}
+                                                    src={prefRole.imgSrc}
+                                                    alt={prefRole.name}
+                                                    title={prefRole.name}
+                                                    className={`w-4 h-4 object-contain transition-opacity ${
+                                                        isAssignedMatch ? 'opacity-100' : 'opacity-65'
+                                                    }`}
+                                                />
+                                            );
+                                        })}
+                                    </div>
                                 )}
+
+                                {showRolledChampions && (teamId === 'teamA' || teamId === 'teamB') && (() => {
+                                    const rolledSlot = rolledChampions[`${teamId}-${index}`];
+                                    if (!rolledSlot) return null;
+                                    return (
+                                        <RolledChampionBadge
+                                            slot={rolledSlot}
+                                            ddVersion={ddVersion}
+                                            isHellMode={isHellMode}
+                                            isScreenshotting={isScreenshotting}
+                                            onReroll={() => onRerollChampion?.(teamId, index)}
+                                        />
+                                    );
+                                })()}
+
+                                {showMirrorMode && (teamId === 'teamA' || teamId === 'teamB') && (() => {
+                                    // Team 1 picks even indices (0: Top, 2: Mid, 4: Support)
+                                    // Team 2 picks odd indices (1: Jungle, 3: Bottom)
+                                    const pickingTeam: 'teamA' | 'teamB' = index % 2 === 0 ? 'teamA' : 'teamB';
+                                    const isPicker = pickingTeam === teamId;
+                                    const mirrorValue = mirrorChampions[index] ?? '';
+                                    const matchedChamp = findChampionByText(mirrorValue);
+                                    const iconKey = matchedChamp ? `${matchedChamp.id}-${ddVersion}` : '';
+                                    const showIcon = Boolean(matchedChamp && !failedMirrorIcons[iconKey]);
+
+                                    return (
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {showIcon && matchedChamp && (
+                                                <img
+                                                    src={getChampionIconUrl(matchedChamp.id, ddVersion)}
+                                                    alt={`${matchedChamp.name} icon`}
+                                                    crossOrigin="anonymous"
+                                                    onError={() =>
+                                                        setFailedMirrorIcons((prev) => ({ ...prev, [iconKey]: true }))
+                                                    }
+                                                    className={`w-7 h-7 rounded-md object-cover border shrink-0 ${
+                                                        isHellMode ? 'border-orange-500/50' : 'border-[#c89b3c]/60'
+                                                    }`}
+                                                />
+                                            )}
+
+                                            {isPicker ? (
+                                                isScreenshotting ? (
+                                                    mirrorValue.trim() ? (
+                                                        <span className={`text-sm font-semibold shrink-0 ${isHellMode ? 'text-orange-300' : 'text-[#fcc96b]'}`}>
+                                                            {mirrorValue.trim()}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs italic text-slate-400 shrink-0">
+                                                            Picks #{index + 1}
+                                                        </span>
+                                                    )
+                                                ) : (
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        <span
+                                                            className={`text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                                                                isHellMode ? 'text-orange-400' : 'text-emerald-300'
+                                                            }`}
+                                                            title={`Pick #${index + 1} for ${role?.name ?? 'role'}`}
+                                                        >
+                                                            Pick #{index + 1}
+                                                        </span>
+                                                        <input
+                                                            type="text"
+                                                            value={mirrorValue}
+                                                            onChange={(e) => onMirrorChampionChange?.(index, e.target.value)}
+                                                            onFocus={() => setFocusedIndex(index)}
+                                                            onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
+                                                            onMouseDown={(e) => e.stopPropagation()}
+                                                            placeholder="Champion..."
+                                                            maxLength={28}
+                                                            aria-label={`Mirror champion pick for ${role?.name ?? player}`}
+                                                            className="w-28 sm:w-36 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                                                        />
+                                                    </div>
+                                                )
+                                            ) : (
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <span
+                                                        className={`text-[10px] font-semibold uppercase tracking-wider shrink-0 ${
+                                                            isHellMode ? 'text-red-300/75' : 'text-blue-300/80'
+                                                        }`}
+                                                    >
+                                                        Mirrors:
+                                                    </span>
+                                                    {mirrorValue.trim() ? (
+                                                        <span
+                                                            className={`text-xs sm:text-sm font-semibold max-w-[110px] truncate ${
+                                                                isHellMode ? 'text-orange-300' : 'text-[#fcc96b]'
+                                                            }`}
+                                                            title={mirrorValue.trim()}
+                                                        >
+                                                            {mirrorValue.trim()}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs italic text-slate-400 shrink-0">
+                                                            {pickingTeam === 'teamA' ? 'Team 1' : 'Team 2'}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
 
                                 {showChampionInputs && (
                                     isScreenshotting ? (

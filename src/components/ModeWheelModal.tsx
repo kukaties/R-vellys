@@ -13,12 +13,8 @@ const MODE_DESCRIPTIONS: Record<string, string> = {
     'nemesis draft': 'Decide what champions your opponents have to play.',
     'impostor': "Each team picks one impostor after the draft. The impostor joins the opposite team's call and tries to help them win instead.",
     'region draft': "Each team chooses a League of Legends region after the draft. Everyone on the team must pick champions from that region.",
-    'standard 5v5': "Classic 5v5 Summoner's Rift custom game with standard draft or blind pick.",
-    'random champions': 'Every player gets a random champion to play.',
-    'aram rules': "All Random, All Mid rules on Summoner's Rift — stay mid and fight.",
-    'ultimate bravery': 'Random champions, summoner spells, and item builds.',
-    'mirror match': 'Both teams mirror each other with the same champions in each lane.',
-    'all mid': 'All 10 players battle exclusively in the middle lane.',
+    'random champions': 'Every player rolls a random champion for their assigned role, with up to 3 rerolls per player.',
+    'mirror mode': 'Both teams play the same champion in each role. Team 1 picks Top, Mid, and Support, while Team 2 picks Jungle and Bottom.',
 };
 
 export function getModeDescription(modeLabel: string | null | undefined): string | null {
@@ -385,6 +381,8 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                 const isHardcoreSlice = mode.label.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
                                                 const isImpostorSlice = mode.label.trim().toLowerCase() === 'impostor';
                                                 const isRegionSlice = mode.label.trim().toLowerCase() === 'region draft';
+                                                const isRandomChampsSlice = mode.label.trim().toLowerCase() === 'random champions';
+                                                const isMirrorSlice = mode.label.trim().toLowerCase() === 'mirror mode';
                                                 const palette = isHellMode ? HELL_SLICE_COLORS : SLICE_COLORS;
                                                 const fill = isHardcoreSlice && !isHellMode
                                                     ? '#7f1d1d'
@@ -392,7 +390,11 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                         ? '#166534'
                                                         : isRegionSlice && !isHellMode
                                                             ? '#155e75'
-                                                            : palette[idx % palette.length];
+                                                            : isRandomChampsSlice && !isHellMode
+                                                                ? '#4c1d95'
+                                                                : isMirrorSlice && !isHellMode
+                                                                    ? '#78350f'
+                                                                    : palette[idx % palette.length];
                                                 const sliceStroke = isHellMode
                                                     ? HELL_SLICE_ACCENT_BORDERS
                                                     : SLICE_ACCENT_BORDERS;

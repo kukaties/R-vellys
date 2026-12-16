@@ -5,6 +5,7 @@ import { TeamDisplayCard } from './components/TeamDisplayCard';
 import { ModeWheelModal, getModeDescription, type WheelModeOption } from './components/ModeWheelModal';
 import { HellFlames } from './components/HellFlames';
 import { DEFAULT_DDRAGON_VERSION } from './data/lolRegions';
+import { LANE_ROLES, ROLE_CHAMPIONS, type RolledChampionSlot } from './data/lolRoleChampions';
 import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraIcon } from './components/Icons';
 
 interface PlayerInput {
@@ -29,18 +30,16 @@ const ROLES = [
 ];
 const ROLE_KEYS = ROLES.map(r => r.name);
 
-const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v5';
-const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v4', 'ravellys_wheel_modes_v3', 'ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
+const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v7';
+const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v6', 'ravellys_wheel_modes_v5', 'ravellys_wheel_modes_v4', 'ravellys_wheel_modes_v3', 'ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
 
 const DEFAULT_WHEEL_MODES: WheelModeOption[] = [
     { id: 'default-hardcore-ravellys', label: 'HARDCORE RÄVELLYS', enabled: true },
     { id: 'default-nemesis-draft', label: 'Nemesis draft', enabled: true },
     { id: 'default-impostor', label: 'Impostor', enabled: true },
     { id: 'default-region-draft', label: 'Region draft', enabled: true },
-    { id: 'default-standard', label: 'Standard 5v5', enabled: true },
     { id: 'default-random-champs', label: 'Random Champions', enabled: true },
-    { id: 'default-aram', label: 'ARAM Rules', enabled: true },
-    { id: 'default-ultimate-bravery', label: 'Ultimate Bravery', enabled: true },
+    { id: 'default-mirror-mode', label: 'Mirror mode', enabled: true },
 ];
 
 function loadSavedWheelModes(): WheelModeOption[] {
@@ -99,12 +98,85 @@ const App: React.FC = () => {
     const [playerPreferences, setPlayerPreferences] = useState<Record<string, string[]>>({});
     const [impostorPlayers, setImpostorPlayers] = useState<Record<string, boolean>>({});
     const [teamRegions, setTeamRegions] = useState<{ teamA: string; teamB: string }>({ teamA: '', teamB: '' });
+    const [rolledChampions, setRolledChampions] = useState<Record<string, RolledChampionSlot>>({});
+    const [mirrorChampions, setMirrorChampions] = useState<Record<number, string>>({});
     const [ddVersion, setDdVersion] = useState<string>(DEFAULT_DDRAGON_VERSION);
     const isHellMode = selectedWheelMode?.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
     const isNemesisMode = selectedWheelMode?.trim().toLowerCase() === 'nemesis draft';
     const isImpostorMode = selectedWheelMode?.trim().toLowerCase() === 'impostor';
     const isRegionDraftMode = selectedWheelMode?.trim().toLowerCase() === 'region draft';
+    const isRandomChampionsMode = selectedWheelMode?.trim().toLowerCase() === 'random champions';
+    const isMirrorMode = selectedWheelMode?.trim().toLowerCase() === 'mirror mode';
     const selectedModeDescription = getModeDescription(selectedWheelMode);
+
+    const handleMirrorChampionChange = (slotIndex: number, champion: string) => {
+        setMirrorChampions(prev => ({ ...prev, [slotIndex]: champion }));
+    };
+
+    const rollAllTeamChampions = useCallback((): Record<string, RolledChampionSlot> => {
+        const usedIds = new Set<string>();
+        const nextRolled: Record<string, RolledChampionSlot> = {};
+        (['teamA', 'teamB'] as const).forEach(teamId => {
+            LANE_ROLES.forEach((role, slotIndex) => {
+                const pool = ROLE_CHAMPIONS[role];
+                const available = pool.filter(c => !usedIds.has(c.id));
+                const candidates = available.length > 0 ? available : pool;
+                const pick = candidates[Math.floor(Math.random() * candidates.length)];
+                usedIds.add(pick.id);
+                nextRolled[`${teamId}-${slotIndex}`] = {
+                    champion: pick,
+                    rerollsLeft: 3,
+                    seenIds: [pick.id],
+                };
+            });
+        });
+        return nextRolled;
+    }, []);
+
+    const handleRerollChampion = (teamId: 'teamA' | 'teamB', slotIndex: number) => {
+        const key = `${teamId}-${slotIndex}`;
+        setRolledChampions(prev => {
+            const current = prev[key];
+            if (!current || current.rerollsLeft <= 0) return prev;
+            const role = LANE_ROLES[slotIndex];
+            if (!role) return prev;
+            const pool = ROLE_CHAMPIONS[role];
+
+            const seenSet = new Set(current.seenIds);
+            const sameTeamIds = new Set(
+                Object.entries(prev)
+                    .filter(([slotKey]) => slotKey.startsWith(`${teamId}-`))
+                    .map(([, slot]) => slot.champion.id)
+            );
+            const allActiveIds = new Set(Object.values(prev).map(slot => slot.champion.id));
+
+            // Strictly avoid any champion already rolled by this player or active in the match
+            const matchUniqueCandidates = pool.filter(
+                c => !seenSet.has(c.id) && !allActiveIds.has(c.id)
+            );
+            // Fallback still strictly forbids same-team duplicates and previously rolled champions
+            const teamUniqueCandidates = pool.filter(
+                c => !seenSet.has(c.id) && !sameTeamIds.has(c.id)
+            );
+            const candidates =
+                matchUniqueCandidates.length > 0
+                    ? matchUniqueCandidates
+                    : teamUniqueCandidates.length > 0
+                        ? teamUniqueCandidates
+                        : pool.filter(c => !sameTeamIds.has(c.id));
+
+            if (candidates.length === 0) return prev;
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            return {
+                ...prev,
+                [key]: {
+                    champion: pick,
+                    rerollsLeft: current.rerollsLeft - 1,
+                    seenIds: [...current.seenIds, pick.id],
+                },
+            };
+        });
+    };
 
     const handleChampionChange = (playerName: string, champion: string) => {
         setPlayerChampions(prev => ({ ...prev, [playerName]: champion }));
@@ -248,6 +320,8 @@ const App: React.FC = () => {
         setPlayerPreferences({});
         setImpostorPlayers({});
         setTeamRegions({ teamA: '', teamB: '' });
+        setRolledChampions({});
+        setMirrorChampions({});
         setUiPhase('submitting');
 
         const processedPlayerDetails: PlayerInput[] = playerInputs.map((player, index) => {
@@ -384,10 +458,17 @@ const App: React.FC = () => {
             setTeamB(finalTeamB);
             setAlternates(newAlternates);
             setPlayerPreferences(prefsMap);
+            setRolledChampions(rollAllTeamChampions());
             setUiPhase('results');
         }, 1200);
 
-    }, [playerInputs, shuffleArray]);
+    }, [playerInputs, shuffleArray, rollAllTeamChampions]);
+
+    useEffect(() => {
+        if (isRandomChampionsMode && uiPhase === 'results' && Object.keys(rolledChampions).length === 0) {
+            setRolledChampions(rollAllTeamChampions());
+        }
+    }, [isRandomChampionsMode, uiPhase, rolledChampions, rollAllTeamChampions]);
 
     useEffect(() => {
         if (uiPhase === 'results') {
@@ -412,6 +493,8 @@ const App: React.FC = () => {
         setPlayerPreferences({});
         setImpostorPlayers({});
         setTeamRegions({ teamA: '', teamB: '' });
+        setRolledChampions({});
+        setMirrorChampions({});
         setError(null);
     };
 
@@ -730,6 +813,60 @@ const App: React.FC = () => {
                                         )}
                                     </div>
                                 )}
+                                {isMirrorMode && (
+                                    <div
+                                        className={`mb-6 p-4 rounded-xl border ${
+                                            isHellMode
+                                                ? 'bg-stone-950/75 border-red-900/70'
+                                                : 'bg-slate-800/65 border-blue-800/60'
+                                        }`}
+                                    >
+                                        <p className={`text-xs font-bold uppercase tracking-wider text-center mb-3 ${isHellMode ? 'text-orange-300' : 'text-[#fcc96b]'}`}>
+                                            Mirror Pick Order
+                                        </p>
+                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                            {ROLES.map((role, idx) => {
+                                                const isTeam1 = idx % 2 === 0;
+                                                const pickedChamp = mirrorChampions[idx]?.trim();
+                                                return (
+                                                    <div
+                                                        key={role.name}
+                                                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border ${
+                                                            isTeam1
+                                                                ? isHellMode
+                                                                    ? 'bg-orange-950/40 border-orange-500/40'
+                                                                    : 'bg-sky-950/50 border-sky-500/40'
+                                                                : isHellMode
+                                                                    ? 'bg-red-950/50 border-red-600/40'
+                                                                    : 'bg-red-950/40 border-red-500/40'
+                                                        }`}
+                                                    >
+                                                        <img
+                                                            src={role.imgSrc}
+                                                            alt={role.alt}
+                                                            className="w-5 h-5 object-contain shrink-0"
+                                                        />
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-[11px] font-bold text-slate-200 leading-tight truncate">
+                                                                {idx + 1}. {role.name}
+                                                            </p>
+                                                            <p
+                                                                className={`text-[11px] font-semibold leading-tight truncate ${
+                                                                    isTeam1
+                                                                        ? isHellMode ? 'text-orange-300' : 'text-sky-300'
+                                                                        : 'text-red-300'
+                                                                }`}
+                                                            >
+                                                                {isTeam1 ? 'Team 1' : 'Team 2'}
+                                                                {pickedChamp ? ` · ${pickedChamp}` : ''}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                                 <section aria-label="Generated Teams" className="w-full">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 mb-8">
                                         <TeamDisplayCard
@@ -756,6 +893,12 @@ const App: React.FC = () => {
                                             selectedRegionId={teamRegions.teamA}
                                             onSelectRegion={(regionId) => handleSelectTeamRegion('teamA', regionId)}
                                             ddVersion={ddVersion}
+                                            showRolledChampions={isRandomChampionsMode}
+                                            rolledChampions={rolledChampions}
+                                            onRerollChampion={handleRerollChampion}
+                                            showMirrorMode={isMirrorMode}
+                                            mirrorChampions={mirrorChampions}
+                                            onMirrorChampionChange={handleMirrorChampionChange}
                                         />
                                         <TeamDisplayCard
                                             title="Team 2"
@@ -781,6 +924,12 @@ const App: React.FC = () => {
                                             selectedRegionId={teamRegions.teamB}
                                             onSelectRegion={(regionId) => handleSelectTeamRegion('teamB', regionId)}
                                             ddVersion={ddVersion}
+                                            showRolledChampions={isRandomChampionsMode}
+                                            rolledChampions={rolledChampions}
+                                            onRerollChampion={handleRerollChampion}
+                                            showMirrorMode={isMirrorMode}
+                                            mirrorChampions={mirrorChampions}
+                                            onMirrorChampionChange={handleMirrorChampionChange}
                                         />
                                     </div>
                                 </section>
