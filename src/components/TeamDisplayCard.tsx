@@ -387,7 +387,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                 key={`${player}-${index}-${teamId}`}
                                 className={`flex flex-wrap sm:flex-nowrap items-center gap-2.5 text-slate-100 p-3 rounded-md transition-all duration-200 ${
                                     isImpostor
-                                        ? 'bg-gradient-to-r from-lime-950/95 via-emerald-950/90 to-fuchsia-950/85 border-2 border-lime-400 shadow-[0_0_20px_rgba(163,230,53,0.4)] -rotate-[0.75deg]'
+                                        ? 'bg-gradient-to-r from-lime-950/95 via-emerald-950/90 to-fuchsia-950/85 border-2 border-lime-400 -rotate-[0.75deg]'
                                         : isHellMode
                                             ? 'bg-red-950/45 border border-red-900/40'
                                             : 'bg-slate-800/70'
@@ -477,18 +477,18 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                             const isAssignedMatch = role?.name === prefRole.name;
                                             return (
                                                 <img
-                                                    key={prefRole.name}
-                                                    src={prefRole.imgSrc}
-                                                    alt={prefRole.name}
-                                                    title={isSecondary ? `${prefRole.name} (Secondary)` : `${prefRole.name} (Priority)`}
-                                                    className={`object-contain transition-opacity ${
-                                                        isSecondary
-                                                            ? 'w-5 h-5 p-0.5 rounded bg-orange-500/25 ring-1 ring-orange-500/90 opacity-95'
-                                                            : isAssignedMatch
-                                                                ? 'w-4 h-4 opacity-100'
-                                                                : 'w-4 h-4 opacity-65'
-                                                    }`}
-                                                />
+                                                key={prefRole.name}
+                                                src={prefRole.imgSrc}
+                                                alt={prefRole.name}
+                                                title={isSecondary ? `${prefRole.name} (Secondary)` : `${prefRole.name} (Priority)`}
+                                                className={`object-contain transition-opacity ${
+                                                    isSecondary
+                                                        ? 'w-4 h-4 rounded ring-1 ring-orange-500 opacity-100'
+                                                        : isAssignedMatch
+                                                            ? 'w-4 h-4 opacity-100'
+                                                            : 'w-4 h-4 opacity-65'
+                                                }`}
+                                            />
                                             );
                                         })}
                                     </div>

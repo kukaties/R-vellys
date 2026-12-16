@@ -725,13 +725,13 @@ const App: React.FC = () => {
                                                                     e.preventDefault();
                                                                     handlePlayerSecondaryOptionChange(index, role.name);
                                                                 }}
-                                                                className={`w-9 h-9 p-1 rounded-md transition-all duration-200 border-2 ${
+                                                                 className={`w-9 h-9 p-1 rounded-md transition-all duration-200 border-2 ${
                                                                     isPriority
-                                                                        ? isHellMode
-                                                                            ? 'bg-stone-950/80 border-yellow-400 scale-110 opacity-100 shadow-[0_0_10px_rgba(250,204,21,0.45)]'
-                                                                            : 'bg-slate-900/50 border-yellow-400 scale-110 opacity-100'
+                                                                        ? 'bg-slate-900/50 border-yellow-400 scale-110 opacity-100'
                                                                         : isSecondary
-                                                                            ? 'bg-orange-500/25 border-orange-500 scale-105 opacity-100 shadow-[0_0_10px_rgba(249,115,22,0.5)]'
+                                                                            ? isHellMode
+                                                                                ? 'bg-stone-950/80 border-orange-500 scale-105 opacity-100'
+                                                                                : 'bg-slate-900/50 border-orange-500 scale-105 opacity-100'
                                                                             : isHellMode
                                                                                 ? 'bg-stone-950/80 border-transparent hover:border-red-600 opacity-60 hover:opacity-100'
                                                                                 : 'bg-slate-900/50 border-transparent hover:border-blue-600 opacity-60 hover:opacity-100'
