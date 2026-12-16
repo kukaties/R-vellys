@@ -2,7 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import html2canvas from 'html2canvas-pro';
 import { Dices, Flame, X } from 'lucide-react';
 import { TeamDisplayCard } from './components/TeamDisplayCard';
-import { ModeWheelModal, type WheelModeOption } from './components/ModeWheelModal';
+import { ModeWheelModal, getModeDescription, type WheelModeOption } from './components/ModeWheelModal';
 import { HellFlames } from './components/HellFlames';
 import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraIcon } from './components/Icons';
 
@@ -98,6 +98,7 @@ const App: React.FC = () => {
     const [playerPreferences, setPlayerPreferences] = useState<Record<string, string[]>>({});
     const isHellMode = selectedWheelMode?.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
     const isNemesisMode = selectedWheelMode?.trim().toLowerCase() === 'nemesis draft';
+    const selectedModeDescription = getModeDescription(selectedWheelMode);
 
     const handleChampionChange = (playerName: string, champion: string) => {
         setPlayerChampions(prev => ({ ...prev, [playerName]: champion }));
@@ -513,6 +514,17 @@ const App: React.FC = () => {
                             </div>
                         )}
                     </div>
+                    {uiPhase === 'input' && selectedWheelMode && selectedModeDescription && (
+                        <p
+                            className={`mt-2 max-w-xl mx-auto px-4 py-2 rounded-lg border text-sm transition-colors duration-300 ${
+                                isHellMode
+                                    ? 'bg-red-950/60 border-orange-500/60 text-red-100'
+                                    : 'bg-slate-800/70 border-blue-800/70 text-blue-100'
+                            }`}
+                        >
+                            {selectedModeDescription}
+                        </p>
+                    )}
                 </header>
 
                 <main className={`w-full max-w-2xl mb-4 transition-all duration-500 ease-in-out ${uiPhase === 'input'
@@ -676,6 +688,11 @@ const App: React.FC = () => {
                                         <p className={`text-xl sm:text-2xl font-bold mt-0.5 ${isHellMode ? 'text-orange-400' : 'text-[#fcc96b]'}`}>
                                             {selectedWheelMode}
                                         </p>
+                                        {selectedModeDescription && (
+                                            <p className={`text-sm mt-1 max-w-xl mx-auto ${isHellMode ? 'text-red-200/90' : 'text-blue-200/90'}`}>
+                                                {selectedModeDescription}
+                                            </p>
+                                        )}
                                     </div>
                                 )}
                                 <section aria-label="Generated Teams" className="w-full">

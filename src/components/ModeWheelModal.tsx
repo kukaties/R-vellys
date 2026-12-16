@@ -8,6 +8,22 @@ export interface WheelModeOption {
     isCustom?: boolean;
 }
 
+const MODE_DESCRIPTIONS: Record<string, string> = {
+    'hardcore rävellys': 'Pick your strongest champions and hold nothing back.',
+    'nemesis draft': 'Decide what champions your opponents have to play.',
+    'standard 5v5': "Classic 5v5 Summoner's Rift custom game with standard draft or blind pick.",
+    'random champions': 'Every player gets a random champion to play.',
+    'aram rules': "All Random, All Mid rules on Summoner's Rift — stay mid and fight.",
+    'ultimate bravery': 'Random champions, summoner spells, and item builds.',
+    'mirror match': 'Both teams mirror each other with the same champions in each lane.',
+    'all mid': 'All 10 players battle exclusively in the middle lane.',
+};
+
+export function getModeDescription(modeLabel: string | null | undefined): string | null {
+    if (!modeLabel) return null;
+    return MODE_DESCRIPTIONS[modeLabel.trim().toLowerCase()] ?? null;
+}
+
 interface ModeWheelModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -428,6 +444,11 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                     <p className={`text-2xl sm:text-3xl font-extrabold truncate mt-0.5 ${isHellMode ? 'text-orange-400' : 'text-[#fcc96b]'}`}>
                                         {lastSpunResult}
                                     </p>
+                                    {getModeDescription(lastSpunResult) && (
+                                        <p className={`text-xs sm:text-sm mt-1.5 leading-snug ${isHellMode ? 'text-red-100/90' : 'text-blue-100/90'}`}>
+                                            {getModeDescription(lastSpunResult)}
+                                        </p>
+                                    )}
                                 </div>
                             ) : (
                                 <p className={`text-sm sm:text-base ${isHellMode ? 'text-red-300/80' : 'text-blue-400'}`}>
