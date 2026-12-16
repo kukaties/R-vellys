@@ -17,11 +17,11 @@ export interface PlayerDragInfo {
 type UiPhase = 'input' | 'submitting' | 'results';
 
 const ROLES = [
-    { name: 'Top', imgSrc: '/images/top.png', alt: 'Top Lane Icon' },
-    { name: 'Jungle', imgSrc: '/images/jungle.png', alt: 'Jungle Role Icon' },
-    { name: 'Mid', imgSrc: '/images/mid.png', alt: 'Mid Lane Icon' },
-    { name: 'Bottom', imgSrc: '/images/bottom.png', alt: 'Bottom Lane Icon' },
-    { name: 'Support', imgSrc: '/images/support.png', alt: 'Support Role Icon' },
+    { name: 'Top', imgSrc: `${import.meta.env.BASE_URL}images/top.png`, alt: 'Top Lane Icon' },
+    { name: 'Jungle', imgSrc: `${import.meta.env.BASE_URL}images/jungle.png`, alt: 'Jungle Role Icon' },
+    { name: 'Mid', imgSrc: `${import.meta.env.BASE_URL}images/mid.png`, alt: 'Mid Lane Icon' },
+    { name: 'Bottom', imgSrc: `${import.meta.env.BASE_URL}images/bottom.png`, alt: 'Bottom Lane Icon' },
+    { name: 'Support', imgSrc: `${import.meta.env.BASE_URL}images/support.png`, alt: 'Support Role Icon' },
 ];
 const ROLE_KEYS = ROLES.map(r => r.name);
 
