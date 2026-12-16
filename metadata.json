@@ -1,0 +1,6 @@
+{
+  "name": "RÄVELLYS TEAM BUILDER",
+  "description": "Custom 5v5 League of Legends team drafter with role preferences, drag-and-drop team adjustments, and screenshot export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
