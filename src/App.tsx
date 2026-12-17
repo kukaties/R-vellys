@@ -79,32 +79,107 @@ function loadSavedWheelModes(): WheelModeOption[] {
 }
 
 
-const FRIEND_FACTS: Record<string, string> = {
-    "toni": "Toni once tried to microwave a burrito in its aluminum foil wrapper just to see if time travel was possible.",
-    "emilia": "Emilia has a black belt in arguing with GPS voice navigation when it takes a scenic route.",
-    "ida": "Ida once spent 45 minutes looking for her phone while holding it in her hand talking to her mom.",
-    "anju": "Anju’s spirit animal is a raccoon that discovered an espresso machine.",
-    "mulju": "Mulju calculates all math problems by multiplying everything by five and hoping for the best.",
-    "muljun mutsi": "Muljun mutsi once grounded the Wi-Fi router for talking back during dinner.",
-    "bardneverfails": "Bardneverfails has failed 400 skillshots in a row and claims it was psychological warfare.",
-    "janne": "Janne organizes his sock drawer by aerodynamic efficiency.",
-    "matti": "Matti once stared at a closed automatic sliding door for a full minute waiting for an apology.",
-    "julkki": "Julkki treats every minor inconvenience as the plot twist of an epic anime arc.",
-    "evernight": "Evernight goes to sleep at 8 AM and wakes up just in time to miss breakfast.",
-    "maria": "Maria once successfully folded a fitted bed sheet and refused to tell anyone her dark secret.",
-    "devil": "Devil brings a spreadsheet to casual board game nights and still manages to lose to random luck.",
-    "roni": "Roni’s keyboard has sustained emotional damage from excessive gaming keyboard-smashing.",
-    "niko": "Niko once tried to push a pull door and immediately pretended he was inspecting the architecture.",
-    "hanski": "Hanski drinks 8 cups of coffee a day and can hear colors.",
-    "joosua": "Joosua once tried to unlock his front door with a car key fob and wondered why the house didn't beep.",
-    "peetu": "Peetu believes every conspiracy theory except the ones involving house cats.",
-    "ville": "ville types with two index fingers at 120 words per minute through pure sheer adrenaline.",
-    "mirzzi": "Mirzzi once baked a cake so dense it could be used as a medieval shield.",
-    "bender": "Bender’s refrigerator contains three energy drinks, half a lime, and pure determination.",
-    "gk": "GK treats every minor trivia game like the World Cup finals.",
-    "ryne": "Ryne’s keyboard strings together 40 letters of gibberish faster than humanly possible.",
-    "pekka": "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game.",
-    "xpeka": "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game."
+const FRIEND_FACTS: Record<string, string[]> = {
+    "toni": [
+        "Toni once tried to microwave a burrito in its aluminum foil wrapper just to see if time travel was possible.",
+        "Toni flashes in place under his own tower at full health just to assert dominance over the minion wave."
+    ],
+    "emilia": [
+        "Emilia has a black belt in arguing with GPS voice navigation when it takes a scenic route.",
+        "Emilia plays Yuumi with one hand while eating cereal with the other and still outdamages her entire team."
+    ],
+    "ida": [
+        "Ida once spent 45 minutes looking for her phone while holding it in her hand talking to her mom.",
+        "Ida locks in Lux support, misses every single skillshot, and types 'support diff' with absolute confidence."
+    ],
+    "anju": [
+        "Anju’s spirit animal is a raccoon that discovered an espresso machine.",
+        "Anju tries to steal Baron Nashor with a healing ward because style points matter more than objectives."
+    ],
+    "mulju": [
+        "Mulju calculates all math problems by multiplying everything by five and hoping for the best.",
+        "Mulju buys five boots in every ranked game because he believes speed is the ultimate form of defense."
+    ],
+    "muljun mutsi": [
+        "Muljun mutsi once grounded the Wi-Fi router for talking back during dinner.",
+        "Muljun mutsi threatens to unplug the PC if her son doesn't honor his support player after a win."
+    ],
+    "bardneverfails": [
+        "Bardneverfails has failed 400 skillshots in a row and claims it was psychological warfare.",
+        "Bardneverfails portals his entire team straight into the enemy team's waiting pentakill."
+    ],
+    "janne": [
+        "Janne organizes his sock drawer by aerodynamic efficiency.",
+        "Janne calculates exact minion wave equilibrium curves while everyone else is brawling in the river bush."
+    ],
+    "matti": [
+        "Matti once stared at a closed automatic sliding door for a full minute waiting for an apology.",
+        "Matti tries to solo Dragon at level 2 with zero items and acts surprised when executed by the drake."
+    ],
+    "julkki": [
+        "Julkki treats every minor inconvenience as the plot twist of an epic anime arc.",
+        "Julkki types 'top gap' in all chat before the minions have even spawned in lane."
+    ],
+    "evernight": [
+        "Evernight goes to sleep at 8 AM and wakes up just in time to miss breakfast.",
+        "Evernight queues up for ranked at 4 AM believing that's when the hidden challenger tier players sleep."
+    ],
+    "maria": [
+        "Maria once successfully folded a fitted bed sheet and refused to tell anyone her dark secret.",
+        "Maria plays Soraka and heals minions by accident while typing recipes in chat."
+    ],
+    "devil": [
+        "Devil brings a spreadsheet to casual board game nights and still manages to lose to random luck.",
+        "Devil picks Teemo top, goes 0/10, and spends 40 minutes placing mushrooms in the enemy jungle."
+    ],
+    "roni": [
+        "Roni’s keyboard has sustained emotional damage from excessive gaming keyboard-smashing.",
+        "Roni spam pings his jungler's smite cooldown after walking into a 1v5 blind river bush."
+    ],
+    "niko": [
+        "Niko once tried to push a pull door and immediately pretended he was inspecting the architecture.",
+        "Niko tries to smite-steal cannons from his own ADC and calls it 'tax season'."
+    ],
+    "hanski": [
+        "Hanski drinks 8 cups of coffee a day and can hear colors.",
+        "Hanski plays hyper-aggressive Draven and catches axes while dodging skillshots like a caffeinated ninja."
+    ],
+    "joosua": [
+        "Joosua once tried to unlock his front door with a car key fob and wondered why the house didn't beep.",
+        "Joosua forgets to buy items until 15 minutes into the game and still carries the team."
+    ],
+    "peetu": [
+        "Peetu believes every conspiracy theory except the ones involving house cats.",
+        "Peetu insists that Riot Games has personally rigged his matchmaking algorithm out of spite."
+    ],
+    "ville": [
+        "ville types with two index fingers at 120 words per minute through pure sheer adrenaline.",
+        "ville plays Master Yi, presses R, mutes all chat, and pentakills the enemy team while eating cereal."
+    ],
+    "mirzzi": [
+        "Mirzzi once baked a cake so dense it could be used as a medieval shield.",
+        "Mirzzi plays Malphite, builds full AP, and yells 'ROCK SOLID' as he misses his R entirely."
+    ],
+    "bender": [
+        "Bender’s refrigerator contains three energy drinks, half a lime, and pure determination.",
+        "Bender plays Singed, proxies behind enemy turrets, and dances while three enemies chase him in circles."
+    ],
+    "gk": [
+        "GK treats every minor trivia game like the World Cup finals.",
+        "GK tries to coach the entire lobby in champion select and bans his teammate's hovered pick by 'accident'."
+    ],
+    "ryne": [
+        "Ryne’s keyboard strings together 40 letters of gibberish faster than humanly possible.",
+        "Ryne types incomprehensible keyboard mashes in all chat and somehow manages to confuse the enemy team into surrendering."
+    ],
+    "pekka": [
+        "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game.",
+        "Pekka locks in Yasuo, goes 0/10 power spike, and types 'trust the math' in chat."
+    ],
+    "xpeka": [
+        "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game.",
+        "Pekka locks in Yasuo, goes 0/10 power spike, and types 'trust the math' in chat."
+    ]
 };
 
 const App: React.FC = () => {
@@ -706,9 +781,12 @@ const App: React.FC = () => {
         setFriendFact(prev => {
             if (prev) return prev;
             const typed = playerInputs.map(p => p.name.trim().toLowerCase());
-            const matched = typed.map(n => FRIEND_FACTS[n]).filter(Boolean);
-            const source = matched.length > 0 ? matched : Object.values(FRIEND_FACTS);
-            return source[Math.floor(Math.random() * source.length)] ?? "Toni once tried to microwave a burrito in its aluminum foil wrapper.";
+            const matchedArrays = typed.map(n => FRIEND_FACTS[n]).filter(Boolean);
+            const sourceArrays = matchedArrays.length > 0 ? matchedArrays : Object.values(FRIEND_FACTS);
+            const chosenArray = sourceArrays[Math.floor(Math.random() * sourceArrays.length)] ?? [
+                "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game."
+            ];
+            return chosenArray[Math.floor(Math.random() * chosenArray.length)] ?? chosenArray[0];
         });
     }, [allSummonerNamesTyped]);
 
