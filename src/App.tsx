@@ -102,7 +102,9 @@ const FRIEND_FACTS: Record<string, string> = {
     "mirzzi": "Mirzzi once baked a cake so dense it could be used as a medieval shield.",
     "bender": "Bender’s refrigerator contains three energy drinks, half a lime, and pure determination.",
     "gk": "GK treats every minor trivia game like the World Cup finals.",
-    "ryne": "Ryne’s keyboard strings together 40 letters of gibberish faster than humanly possible."
+    "ryne": "Ryne’s keyboard strings together 40 letters of gibberish faster than humanly possible.",
+    "pekka": "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game.",
+    "xpeka": "Pekka speaks fluent Finnish, English, and absolute spit splashing jibberish whenever his team wants to surrender a totally winnable game."
 };
 
 const App: React.FC = () => {
@@ -701,14 +703,14 @@ const App: React.FC = () => {
             setFriendFact('');
             return;
         }
-        if (!friendFact) {
+        setFriendFact(prev => {
+            if (prev) return prev;
             const typed = playerInputs.map(p => p.name.trim().toLowerCase());
             const matched = typed.map(n => FRIEND_FACTS[n]).filter(Boolean);
             const source = matched.length > 0 ? matched : Object.values(FRIEND_FACTS);
-            const randomPick = source[Math.floor(Math.random() * source.length)] ?? "Toni once tried to microwave a burrito in its aluminum foil wrapper.";
-            setFriendFact(randomPick);
-        }
-    }, [allSummonerNamesTyped, playerInputs, friendFact]);
+            return source[Math.floor(Math.random() * source.length)] ?? "Toni once tried to microwave a burrito in its aluminum foil wrapper.";
+        });
+    }, [allSummonerNamesTyped]);
 
     const friendFactString = allSummonerNamesTyped ? friendFact : 'Draft Teams';
 
