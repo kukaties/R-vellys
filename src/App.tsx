@@ -1,9 +1,10 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import html2canvas from 'html2canvas-pro';
 import { Dices, Flame, X } from 'lucide-react';
 import { TeamDisplayCard } from './components/TeamDisplayCard';
 import { ModeWheelModal, getModeDescription, type WheelModeOption } from './components/ModeWheelModal';
 import { HellFlames } from './components/HellFlames';
+import { ConfettiEffect } from './components/ConfettiEffect';
 import { DEFAULT_DDRAGON_VERSION } from './data/lolRegions';
 import { LANE_ROLES, ROLE_CHAMPIONS, type RolledChampionSlot } from './data/lolRoleChampions';
 import { ShuffleIcon, UsersIcon, UserGroupIcon, ExclamationTriangleIcon, CameraIcon } from './components/Icons';
@@ -78,6 +79,32 @@ function loadSavedWheelModes(): WheelModeOption[] {
 }
 
 
+const FRIEND_FACTS: Record<string, string> = {
+    "toni": "Toni once tried to microwave a burrito in its aluminum foil wrapper just to see if time travel was possible.",
+    "emilia": "Emilia has a black belt in arguing with GPS voice navigation when it takes a scenic route.",
+    "ida": "Ida once spent 45 minutes looking for her phone while holding it in her hand talking to her mom.",
+    "anju": "Anju’s spirit animal is a raccoon that discovered an espresso machine.",
+    "mulju": "Mulju calculates all math problems by multiplying everything by five and hoping for the best.",
+    "muljun mutsi": "Muljun mutsi once grounded the Wi-Fi router for talking back during dinner.",
+    "bardneverfails": "Bardneverfails has failed 400 skillshots in a row and claims it was psychological warfare.",
+    "janne": "Janne organizes his sock drawer by aerodynamic efficiency.",
+    "matti": "Matti once stared at a closed automatic sliding door for a full minute waiting for an apology.",
+    "julkki": "Julkki treats every minor inconvenience as the plot twist of an epic anime arc.",
+    "evernight": "Evernight goes to sleep at 8 AM and wakes up just in time to miss breakfast.",
+    "maria": "Maria once successfully folded a fitted bed sheet and refused to tell anyone her dark secret.",
+    "devil": "Devil brings a spreadsheet to casual board game nights and still manages to lose to random luck.",
+    "roni": "Roni’s keyboard has sustained emotional damage from excessive gaming keyboard-smashing.",
+    "niko": "Niko once tried to push a pull door and immediately pretended he was inspecting the architecture.",
+    "hanski": "Hanski drinks 8 cups of coffee a day and can hear colors.",
+    "joosua": "Joosua once tried to unlock his front door with a car key fob and wondered why the house didn't beep.",
+    "peetu": "Peetu believes every conspiracy theory except the ones involving house cats.",
+    "ville": "ville types with two index fingers at 120 words per minute through pure sheer adrenaline.",
+    "mirzzi": "Mirzzi once baked a cake so dense it could be used as a medieval shield.",
+    "bender": "Bender’s refrigerator contains three energy drinks, half a lime, and pure determination.",
+    "gk": "GK treats every minor trivia game like the World Cup finals.",
+    "ryne": "Ryne’s keyboard strings together 40 letters of gibberish faster than humanly possible."
+};
+
 const App: React.FC = () => {
     const [playerInputs, setPlayerInputs] = useState<PlayerInput[]>(
         Array(10).fill(null).map(() => ({ name: '', options: [], secondaryOptions: [] }))
@@ -111,8 +138,44 @@ const App: React.FC = () => {
     const isMirrorMode = selectedWheelMode?.trim().toLowerCase() === 'mirror mode';
     const selectedModeDescription = getModeDescription(selectedWheelMode);
 
+    const [isRumbling, setIsRumbling] = useState<boolean>(false);
+    const [showConfetti, setShowConfetti] = useState<boolean>(false);
+    const titleClicksRef = useRef<number>(0);
+    const titleClickTimerRef = useRef<number | null>(null);
+
+    const handleTitleClick = () => {
+        if (titleClickTimerRef.current) {
+            window.clearTimeout(titleClickTimerRef.current);
+        }
+        titleClicksRef.current += 1;
+        if (titleClicksRef.current >= 5) {
+            titleClicksRef.current = 0;
+            setIsRumbling(true);
+            setShowConfetti(true);
+            window.setTimeout(() => {
+                setIsRumbling(false);
+            }, 800);
+        } else {
+            titleClickTimerRef.current = window.setTimeout(() => {
+                titleClicksRef.current = 0;
+            }, 2500);
+        }
+    };
+
+    useEffect(() => {
+        return () => {
+            if (titleClickTimerRef.current) {
+                window.clearTimeout(titleClickTimerRef.current);
+            }
+        };
+    }, []);
+
     const handleMirrorChampionChange = (slotIndex: number, champion: string) => {
-        setMirrorChampions(prev => ({ ...prev, [slotIndex]: champion }));
+        let finalChamp = champion;
+        if (champion.trim().toLowerCase() === 'yasuo') {
+            finalChamp = 'Yasuo (0/10 Power Spike)';
+        }
+        setMirrorChampions(prev => ({ ...prev, [slotIndex]: finalChamp }));
     };
 
     const rollAllTeamChampions = useCallback((): Record<string, RolledChampionSlot> => {
@@ -181,7 +244,11 @@ const App: React.FC = () => {
     };
 
     const handleChampionChange = (playerName: string, champion: string) => {
-        setPlayerChampions(prev => ({ ...prev, [playerName]: champion }));
+        let finalChamp = champion;
+        if (champion.trim().toLowerCase() === 'yasuo') {
+            finalChamp = 'Yasuo (0/10 Power Spike)';
+        }
+        setPlayerChampions(prev => ({ ...prev, [playerName]: finalChamp }));
     };
 
     const handleToggleImpostor = (playerName: string) => {
@@ -269,6 +336,8 @@ const App: React.FC = () => {
             finalName = 'Matti is the best';
         } else if (normalized === 'ryne') {
             finalName = 'rynyybnelelbellelelbelblebeabababtbyllplbde';
+        } else if (normalized === 'yasuo') {
+            finalName = 'Yasuo (0/10 Power Spike)';
         }
         newPlayerInputs[index] = { ...newPlayerInputs[index], name: finalName };
         setPlayerInputs(newPlayerInputs);
@@ -365,6 +434,9 @@ const App: React.FC = () => {
                 if (lower === 'ryne') {
                     return { ...player, name: 'rynyybnelelbellelelbelblebeabababtbyllplbde' };
                 }
+                if (lower === 'yasuo') {
+                    return { ...player, name: 'Yasuo (0/10 Power Spike)' };
+                }
                 return player;
             })
         );
@@ -376,6 +448,8 @@ const App: React.FC = () => {
                 trimmedName = 'Ihana Pekka kulta';
             } else if (lower === 'ryne') {
                 trimmedName = 'rynyybnelelbellelelbelblebeabababtbyllplbde';
+            } else if (lower === 'yasuo') {
+                trimmedName = 'Yasuo (0/10 Power Spike)';
             }
             return {
                 name: trimmedName === '' ? `Summoner ${index + 1}` : trimmedName,
@@ -619,25 +693,47 @@ const App: React.FC = () => {
         player => player.options.length > 0 || player.secondaryOptions.length > 0
     );
 
+    const allSummonerNamesTyped = playerInputs.every(p => p.name.trim() !== '');
+    const [friendFact, setFriendFact] = useState<string>('');
+
+    useEffect(() => {
+        if (!allSummonerNamesTyped) {
+            setFriendFact('');
+            return;
+        }
+        if (!friendFact) {
+            const typed = playerInputs.map(p => p.name.trim().toLowerCase());
+            const matched = typed.map(n => FRIEND_FACTS[n]).filter(Boolean);
+            const source = matched.length > 0 ? matched : Object.values(FRIEND_FACTS);
+            const randomPick = source[Math.floor(Math.random() * source.length)] ?? "Toni once tried to microwave a burrito in its aluminum foil wrapper.";
+            setFriendFact(randomPick);
+        }
+    }, [allSummonerNamesTyped, playerInputs, friendFact]);
+
+    const friendFactString = allSummonerNamesTyped ? friendFact : 'Draft Teams';
+
     return (
         <div
             className={`relative min-h-screen text-slate-100 p-4 sm:p-8 flex flex-col items-center transition-colors duration-500 ${
                 isHellMode
                     ? 'bg-gradient-to-b from-[#130305] via-[#26060a] to-[#0a0102] selection:bg-orange-500 selection:text-white'
                     : 'selection:bg-yellow-500 selection:text-blue-900'
-            }`}
+            } ${isRumbling ? 'animate-rumble' : ''}`}
         >
             {isHellMode && <HellFlames />}
+            {showConfetti && <ConfettiEffect onComplete={() => setShowConfetti(false)} />}
 
             <div className="relative z-10 w-full flex flex-col items-center flex-1">
                 <header className="mt-6 text-center">
                     <h1
-                        className={`text-4xl sm:text-5xl font-extrabold py-3 sm:py-5 transition-colors duration-300 ${
+                        onClick={handleTitleClick}
+                        className={`text-4xl sm:text-5xl font-extrabold py-3 sm:py-5 transition-colors duration-300 cursor-pointer select-none active:scale-[0.98] ${
                             isHellMode
                                 ? 'text-orange-400 drop-shadow-[0_0_20px_rgba(239,68,68,0.65)]'
                                 : 'text-[#fcc96b]'
                         }`}
                         style={{ fontFamily: '"Berlin Sans FB Demi Bold", "Berlin Sans FB Demi", "Berlin Sans FB Bold", "Berlin Sans FB", "Inter", sans-serif' }}
+                        title="RÄVELLYS TEAM BUILDER"
                     >
                         RÄVELLYS TEAM BUILDER
                     </h1>
@@ -710,6 +806,7 @@ const App: React.FC = () => {
                                 const allRolesSelected = ROLE_KEYS.every(
                                     role => player.options.includes(role) || player.secondaryOptions.includes(role)
                                 );
+                                const isAllSecondary = player.secondaryOptions.length === 5 && player.options.length === 0;
                                 return (
                                     <div
                                         key={index}
@@ -725,6 +822,13 @@ const App: React.FC = () => {
                                             value={player.name}
                                             onChange={(e) => handlePlayerNameChange(index, e.target.value)}
                                             onKeyDown={(e) => handlePlayerNameKeyDown(e, index)}
+                                            onBlur={() => {
+                                                if (player.name.trim().toLowerCase() === 'yasuo') {
+                                                    const updated = [...playerInputs];
+                                                    updated[index] = { ...updated[index], name: 'Yasuo (0/10 Power Spike)' };
+                                                    setPlayerInputs(updated);
+                                                }
+                                            }}
                                             placeholder={`Summoner ${index + 1}`}
                                             className={`w-full p-3 border rounded-lg focus:ring-2 focus:border-transparent text-slate-100 text-sm transition-colors duration-150 mb-3 ${
                                                 isHellMode
@@ -736,7 +840,10 @@ const App: React.FC = () => {
                                         <fieldset>
                                             <legend className="sr-only">Role options for Summoner {index + 1}</legend>
                                             <div className="flex justify-between items-center">
-                                                <div className="flex items-center space-x-2">
+                                                <div
+                                                    className="flex items-center space-x-2"
+                                                    title={isAllSecondary ? 'Will play literally anything, just not happily' : undefined}
+                                                >
                                                     {ROLES.map((role) => {
                                                         const isPriority = player.options.includes(role.name);
                                                         const isSecondary = player.secondaryOptions.includes(role.name);
@@ -762,11 +869,13 @@ const App: React.FC = () => {
                                                                 }`}
                                                                 aria-pressed={isPriority || isSecondary}
                                                                 title={
-                                                                    isPriority
-                                                                        ? `${role.name} (Priority - right-click for orange secondary)`
-                                                                        : isSecondary
-                                                                            ? `${role.name} (Secondary - right-click to remove)`
-                                                                            : `${role.name} (Left-click: priority, Right-click: secondary)`
+                                                                    isAllSecondary
+                                                                        ? 'Will play literally anything, just not happily'
+                                                                        : isPriority
+                                                                            ? `${role.name} (Priority - right-click for orange secondary)`
+                                                                            : isSecondary
+                                                                                ? `${role.name} (Secondary - right-click to remove)`
+                                                                                : `${role.name} (Left-click: priority, Right-click: secondary)`
                                                                 }
                                                             >
                                                                 <img src={role.imgSrc} alt={role.alt} className="w-full h-full object-contain" />
@@ -830,8 +939,8 @@ const App: React.FC = () => {
                                 </>
                             ) : (
                                 <>
-                                    <ShuffleIcon className="w-6 h-6 mr-2" aria-hidden="true" />
-                                    Draft Teams
+                                    <ShuffleIcon className="w-6 h-6 mr-2 shrink-0" aria-hidden="true" />
+                                    <span className="text-left text-xs sm:text-sm font-medium leading-snug">{friendFactString}</span>
                                 </>
                             )}
                         </button>

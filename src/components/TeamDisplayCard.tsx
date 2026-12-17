@@ -22,7 +22,8 @@ const CHAMPION_BY_NORMALIZED_NAME: Record<string, RegionChampion> = (() => {
 })();
 
 function findChampionByText(text: string): RegionChampion | null {
-    const clean = text.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const withoutMeme = text.replace(/\(0\/10.*?\)/gi, '').trim();
+    const clean = withoutMeme.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!clean) return null;
     if (CHAMPION_BY_NORMALIZED_NAME[clean]) {
         return CHAMPION_BY_NORMALIZED_NAME[clean];
@@ -302,17 +303,39 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                 isHellMode ? 'bg-stone-950/80 shadow-red-950/50' : 'bg-slate-800/70'
             }`}
         >
-            <div className="flex items-center justify-between gap-2 mb-5">
-                <div className="flex items-center">
-                    {icon}
-                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-100">{title}</h2>
-                </div>
-                {showImpostorCheckboxes && !isScreenshotting && teamId !== 'alternates' && (
-                    <span className="text-xs font-medium text-lime-300/85">
-                        {players.some((p) => impostorPlayers[p]) ? 'Impostor marked' : 'Pick impostor'}
-                    </span>
-                )}
-            </div>
+            {(() => {
+                const isAllImpostors =
+                    showImpostorCheckboxes &&
+                    players.length === 5 &&
+                    players.every((p) => impostorPlayers[p]);
+                const displayTitle = isAllImpostors ? 'Among Us (Everyone is sus)' : title;
+
+                return (
+                    <div className="flex items-center justify-between gap-2 mb-5">
+                        <div className="flex items-center">
+                            {icon}
+                            <h2
+                                className={`text-2xl sm:text-3xl font-bold transition-colors ${
+                                    isAllImpostors
+                                        ? 'text-lime-400 drop-shadow-[0_0_12px_rgba(163,230,53,0.6)]'
+                                        : 'text-slate-100'
+                                }`}
+                            >
+                                {displayTitle}
+                            </h2>
+                        </div>
+                        {showImpostorCheckboxes && !isScreenshotting && teamId !== 'alternates' && (
+                            <span className="text-xs font-medium text-lime-300/85">
+                                {isAllImpostors
+                                    ? 'Everyone is an Impostor!'
+                                    : players.some((p) => impostorPlayers[p])
+                                        ? 'Impostor marked'
+                                        : 'Pick impostor'}
+                            </span>
+                        )}
+                    </div>
+                );
+            })()}
 
             {showRegionSelector && teamId !== 'alternates' && (
                 <div
@@ -381,6 +404,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                         const preferredRoles = (allRoles ?? []).filter(
                             (r) => selectedRoleNames.includes(r.name) || secondaryRoleNames.includes(r.name)
                         );
+                        const isAllSecondary = secondaryRoleNames.length === 5 && selectedRoleNames.length === 0;
                         const isImpostor = Boolean(showImpostorCheckboxes && impostorPlayers[player]);
                         return (
                             <li
@@ -405,7 +429,11 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                         <img
                                             src={role.imgSrc}
                                             alt={role.alt}
-                                            title={`Assigned: ${role.name}`}
+                                            title={
+                                                isAllSecondary
+                                                    ? 'Will play literally anything, just not happily'
+                                                    : `Assigned: ${role.name}`
+                                            }
                                             className={`w-6 h-6 mr-1 flex-shrink-0 object-contain transition-transform duration-200 ${
                                                 isImpostor ? '-rotate-12 drop-shadow-[0_0_6px_rgba(163,230,53,0.75)]' : ''
                                             }`}
@@ -444,7 +472,7 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                     )}
 
                                     <span
-                                        className={`truncate ${
+                                        className={`break-all ${
                                             isImpostor
                                                 ? 'text-lime-300 font-extrabold tracking-wide drop-shadow-[0_0_8px_rgba(163,230,53,0.6)]'
                                                 : ''
@@ -469,7 +497,11 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                 {allRoles && preferredRoles.length > 0 && (
                                     <div
                                         className="flex items-center gap-1 shrink-0"
-                                        title={`Priority: ${selectedRoleNames.join(', ') || 'None'} | Secondary: ${secondaryRoleNames.join(', ') || 'None'}`}
+                                        title={
+                                            isAllSecondary
+                                                ? 'Will play literally anything, just not happily'
+                                                : `Priority: ${selectedRoleNames.join(', ') || 'None'} | Secondary: ${secondaryRoleNames.join(', ') || 'None'}`
+                                        }
                                         aria-label={`Selected roles for ${player}`}
                                     >
                                         {preferredRoles.map((prefRole) => {
@@ -477,18 +509,24 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                             const isAssignedMatch = role?.name === prefRole.name;
                                             return (
                                                 <img
-                                                key={prefRole.name}
-                                                src={prefRole.imgSrc}
-                                                alt={prefRole.name}
-                                                title={isSecondary ? `${prefRole.name} (Secondary)` : `${prefRole.name} (Priority)`}
-                                                className={`object-contain transition-opacity ${
-                                                    isSecondary
-                                                        ? 'w-4 h-4 rounded ring-1 ring-orange-500 opacity-100'
-                                                        : isAssignedMatch
-                                                            ? 'w-4 h-4 opacity-100'
-                                                            : 'w-4 h-4 opacity-65'
-                                                }`}
-                                            />
+                                                    key={prefRole.name}
+                                                    src={prefRole.imgSrc}
+                                                    alt={prefRole.name}
+                                                    title={
+                                                        isAllSecondary
+                                                            ? 'Will play literally anything, just not happily'
+                                                            : isSecondary
+                                                                ? `${prefRole.name} (Secondary)`
+                                                                : `${prefRole.name} (Priority)`
+                                                    }
+                                                    className={`object-contain transition-opacity ${
+                                                        isSecondary
+                                                            ? 'w-4 h-4 rounded ring-1 ring-orange-500 opacity-100'
+                                                            : isAssignedMatch
+                                                                ? 'w-4 h-4 opacity-100'
+                                                                : 'w-4 h-4 opacity-65'
+                                                    }`}
+                                                />
                                             );
                                         })}
                                     </div>
@@ -517,9 +555,12 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                     const matchedChamp = findChampionByText(mirrorValue);
                                     const iconKey = matchedChamp ? `${matchedChamp.id}-${ddVersion}` : '';
                                     const showIcon = Boolean(matchedChamp && !failedMirrorIcons[iconKey]);
+                                    const isYasuo = matchedChamp?.name.toLowerCase() === 'yasuo';
+                                    const mirrorCompletionText = isYasuo ? 'Yasuo (0/10 Power Spike)' : (matchedChamp?.name ?? '');
                                     const isExactMatch =
-                                        matchedChamp &&
-                                        mirrorValue.trim().toLowerCase() === matchedChamp.name.toLowerCase();
+                                        Boolean(matchedChamp &&
+                                        (mirrorValue.trim().toLowerCase() === matchedChamp.name.toLowerCase() ||
+                                         mirrorValue.trim().toLowerCase() === mirrorCompletionText.toLowerCase()));
 
                                     return (
                                         <div className="flex items-center gap-2 shrink-0">
@@ -569,23 +610,23 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                                     !isExactMatch
                                                                 ) {
                                                                     e.preventDefault();
-                                                                    onMirrorChampionChange?.(index, matchedChamp.name);
+                                                                    onMirrorChampionChange?.(index, mirrorCompletionText);
                                                                 }
                                                             }}
                                                             onFocus={() => setFocusedIndex(index)}
                                                             onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
                                                             onMouseDown={(e) => e.stopPropagation()}
                                                             placeholder="Champion..."
-                                                            maxLength={28}
+                                                            maxLength={36}
                                                             aria-label={`Mirror champion pick for ${role?.name ?? player}`}
                                                             className="w-28 sm:w-36 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
                                                         />
                                                         {matchedChamp && mirrorValue.trim().length > 0 && !isExactMatch && (
                                                             <button
                                                                 type="button"
-                                                                onClick={() => onMirrorChampionChange?.(index, matchedChamp.name)}
+                                                                onClick={() => onMirrorChampionChange?.(index, mirrorCompletionText)}
                                                                 className="absolute -top-6 right-0 bg-blue-900/90 text-yellow-300 text-[10px] px-1.5 py-0.5 rounded border border-yellow-500/50 shadow hover:bg-blue-800 transition-colors whitespace-nowrap z-10"
-                                                                title={`Did you mean ${matchedChamp.name}? Click to complete`}
+                                                                title={`Did you mean ${mirrorCompletionText}? Click to complete`}
                                                             >
                                                                 {matchedChamp.name}? (Tab)
                                                             </button>
@@ -632,9 +673,12 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                         const matchedChamp = findChampionByText(championValue);
                                         const iconKey = matchedChamp ? `${matchedChamp.id}-${ddVersion}` : '';
                                         const showIcon = Boolean(matchedChamp && !failedChampionIcons[iconKey]);
+                                        const isYasuo = matchedChamp?.name.toLowerCase() === 'yasuo';
+                                        const nemesisCompletionText = isYasuo ? 'Yasuo (0/10 Power Spike)' : (matchedChamp?.name ?? '');
                                         const isExactMatch =
-                                            matchedChamp &&
-                                            championValue.trim().toLowerCase() === matchedChamp.name.toLowerCase();
+                                            Boolean(matchedChamp &&
+                                            (championValue.trim().toLowerCase() === matchedChamp.name.toLowerCase() ||
+                                             championValue.trim().toLowerCase() === nemesisCompletionText.toLowerCase()));
 
                                         return (
                                             <div className="flex items-center gap-2 shrink-0 relative">
@@ -662,23 +706,23 @@ export const TeamDisplayCard: React.FC<TeamDisplayCardProps> = ({
                                                             !isExactMatch
                                                         ) {
                                                             e.preventDefault();
-                                                            onChampionChange?.(player, matchedChamp.name);
+                                                            onChampionChange?.(player, nemesisCompletionText);
                                                         }
                                                     }}
                                                     onFocus={() => setFocusedIndex(index)}
                                                     onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
                                                     onMouseDown={(e) => e.stopPropagation()}
                                                     placeholder="Champion..."
-                                                    maxLength={28}
+                                                    maxLength={36}
                                                     aria-label={`Champion for ${player}`}
                                                     className="w-32 sm:w-40 shrink-0 px-2.5 py-1.5 text-xs sm:text-sm rounded-md bg-blue-950/70 border border-blue-700/80 text-slate-100 placeholder-blue-400/80 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
                                                 />
                                                 {matchedChamp && championValue.trim().length > 0 && !isExactMatch && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => onChampionChange?.(player, matchedChamp.name)}
+                                                        onClick={() => onChampionChange?.(player, nemesisCompletionText)}
                                                         className="absolute -top-6 right-0 bg-blue-900/90 text-yellow-300 text-[10px] px-1.5 py-0.5 rounded border border-yellow-500/50 shadow hover:bg-blue-800 transition-colors whitespace-nowrap z-10"
-                                                        title={`Did you mean ${matchedChamp.name}? Click to complete`}
+                                                        title={`Did you mean ${nemesisCompletionText}? Click to complete`}
                                                     >
                                                         {matchedChamp.name}? (Tab)
                                                     </button>

@@ -100,11 +100,30 @@ body.hell-theme ::-webkit-scrollbar-thumb:hover {
   animation: troll-wiggle 1.2s ease-in-out infinite;
 }
 
+@keyframes screen-rumble {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  10% { transform: translate3d(-4px, 3px, 0) rotate(-0.5deg); }
+  20% { transform: translate3d(4px, -3px, 0) rotate(0.5deg); }
+  30% { transform: translate3d(-5px, -2px, 0) rotate(-0.5deg); }
+  40% { transform: translate3d(5px, 3px, 0) rotate(0.5deg); }
+  50% { transform: translate3d(-3px, 4px, 0) rotate(-0.25deg); }
+  60% { transform: translate3d(4px, 2px, 0) rotate(0.25deg); }
+  70% { transform: translate3d(-4px, -3px, 0) rotate(-0.5deg); }
+  80% { transform: translate3d(3px, -2px, 0) rotate(0.5deg); }
+  90% { transform: translate3d(-2px, 3px, 0) rotate(0deg); }
+}
+
+.animate-rumble {
+  animation: screen-rumble 0.75s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-flame-slow,
   .animate-flame-fast,
   .animate-ember,
-  .animate-troll-wiggle {
+  .animate-troll-wiggle,
+  .animate-rumble {
     animation: none;
   }
 }
+
