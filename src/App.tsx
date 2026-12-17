@@ -36,13 +36,21 @@ const WHEEL_STORAGE_KEY = 'ravellys_wheel_modes_v7';
 const LEGACY_STORAGE_KEYS = ['ravellys_wheel_modes_v6', 'ravellys_wheel_modes_v5', 'ravellys_wheel_modes_v4', 'ravellys_wheel_modes_v3', 'ravellys_wheel_modes_v2', 'ravellys_wheel_modes_v1'];
 
 const DEFAULT_WHEEL_MODES: WheelModeOption[] = [
-    { id: 'default-hardcore-ravellys', label: 'HARDCORE RÄVELLYS', enabled: true },
-    { id: 'default-nemesis-draft', label: 'Nemesis draft', enabled: true },
-    { id: 'default-impostor', label: 'Impostor', enabled: true },
-    { id: 'default-region-draft', label: 'Region draft', enabled: true },
-    { id: 'default-random-champs', label: 'Random Champions', enabled: true },
-    { id: 'default-mirror-mode', label: 'Mirror mode', enabled: true },
+    { id: 'default-hardcore-ravellys', label: 'HARDCORE RÄVELLYS', enabled: true, votes: 1 },
+    { id: 'default-nemesis-draft', label: 'Nemesis draft', enabled: true, votes: 1 },
+    { id: 'default-impostor', label: 'Impostor', enabled: true, votes: 1 },
+    { id: 'default-region-draft', label: 'Region draft', enabled: true, votes: 1 },
+    { id: 'default-random-champs', label: 'Random Champions', enabled: true, votes: 1 },
+    { id: 'default-mirror-mode', label: 'Mirror mode', enabled: true, votes: 1 },
 ];
+
+function sanitizeLoadedMode(item: WheelModeOption): WheelModeOption {
+    const votes =
+        typeof item.votes === 'number' && Number.isFinite(item.votes)
+            ? Math.max(1, Math.min(99, Math.round(item.votes)))
+            : 1;
+    return { ...item, votes };
+}
 
 function loadSavedWheelModes(): WheelModeOption[] {
     try {
@@ -50,7 +58,7 @@ function loadSavedWheelModes(): WheelModeOption[] {
         if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed) && parsed.every(item => item && typeof item.id === 'string' && typeof item.label === 'string' && typeof item.enabled === 'boolean')) {
-                return parsed;
+                return parsed.map(sanitizeLoadedMode);
             }
         }
         for (const legacyKey of LEGACY_STORAGE_KEYS) {
@@ -382,6 +390,7 @@ const App: React.FC = () => {
             label: label.trim(),
             enabled: true,
             isCustom: true,
+            votes: 1,
         };
         setWheelModes(prev => [...prev, newMode]);
         return true;
@@ -393,6 +402,15 @@ const App: React.FC = () => {
 
     const handleSetAllWheelModesEnabled = (enabled: boolean) => {
         setWheelModes(prev => prev.map(m => ({ ...m, enabled })));
+    };
+
+    const handleUpdateWheelModeVotes = (id: string, votes: number) => {
+        const clamped = Math.max(1, Math.min(99, Math.round(votes)));
+        setWheelModes(prev => prev.map(m => (m.id === id ? { ...m, votes: clamped } : m)));
+    };
+
+    const handleResetAllWheelVotes = () => {
+        setWheelModes(prev => prev.map(m => ({ ...m, votes: 1 })));
     };
 
 
@@ -1272,6 +1290,8 @@ const App: React.FC = () => {
                 onAddMode={handleAddWheelMode}
                 onRemoveMode={handleRemoveWheelMode}
                 onSetAllEnabled={handleSetAllWheelModesEnabled}
+                onUpdateModeVotes={handleUpdateWheelModeVotes}
+                onResetAllVotes={handleResetAllWheelVotes}
                 selectedMode={selectedWheelMode}
                 onSelectMode={setSelectedWheelMode}
                 isHellMode={isHellMode}

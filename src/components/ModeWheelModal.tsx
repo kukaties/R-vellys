@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { X, Plus, Trash2, Check, Volume2, VolumeX, RotateCw } from 'lucide-react';
+import { X, Plus, Minus, Trash2, Check, Volume2, VolumeX, RotateCw } from 'lucide-react';
 
 export interface WheelModeOption {
     id: string;
     label: string;
     enabled: boolean;
     isCustom?: boolean;
+    votes?: number;
 }
 
 const MODE_DESCRIPTIONS: Record<string, string> = {
@@ -30,6 +31,8 @@ interface ModeWheelModalProps {
     onAddMode: (label: string) => boolean;
     onRemoveMode: (id: string) => void;
     onSetAllEnabled: (enabled: boolean) => void;
+    onUpdateModeVotes: (id: string, votes: number) => void;
+    onResetAllVotes: () => void;
     selectedMode: string | null;
     onSelectMode: (mode: string | null) => void;
     isHellMode?: boolean;
@@ -76,6 +79,11 @@ function createSlicePath(cx: number, cy: number, r: number, startAngle: number, 
     ].join(' ');
 }
 
+function getNormalizedVotes(votes?: number): number {
+    if (typeof votes !== 'number' || !Number.isFinite(votes)) return 1;
+    return Math.max(1, Math.min(99, Math.round(votes)));
+}
+
 export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     isOpen,
     onClose,
@@ -84,6 +92,8 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     onAddMode,
     onRemoveMode,
     onSetAllEnabled,
+    onUpdateModeVotes,
+    onResetAllVotes,
     selectedMode,
     onSelectMode,
     isHellMode = false,
@@ -95,6 +105,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     const [lastSpunResult, setLastSpunResult] = useState<string | null>(selectedMode);
     const [isMuted, setIsMuted] = useState(false);
     const [hoveredMode, setHoveredMode] = useState<WheelModeOption | null>(null);
+    const [voteDrafts, setVoteDrafts] = useState<Record<string, string>>({});
 
     const spinTimeoutRef = useRef<number | null>(null);
     const tickTimersRef = useRef<number[]>([]);
@@ -102,6 +113,25 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     const inputRef = useRef<HTMLInputElement>(null);
 
     const activeModes = useMemo(() => modes.filter((m) => m.enabled), [modes]);
+    const totalActiveVotes = useMemo(
+        () => activeModes.reduce((sum, m) => sum + getNormalizedVotes(m.votes), 0),
+        [activeModes]
+    );
+
+    const activeSlices = useMemo(() => {
+        if (activeModes.length === 0 || totalActiveVotes <= 0) return [];
+        let cursor = 0;
+        return activeModes.map((mode) => {
+            const weight = getNormalizedVotes(mode.votes);
+            const sliceSpan = (weight / totalActiveVotes) * 360;
+            const startAngle = cursor;
+            const endAngle = cursor + sliceSpan;
+            const midAngle = startAngle + sliceSpan / 2;
+            cursor = endAngle;
+            return { mode, weight, sliceSpan, startAngle, endAngle, midAngle };
+        });
+    }, [activeModes, totalActiveVotes]);
+
     const hoveredModeDescription =
         hoveredMode && !hoveredMode.isCustom ? getModeDescription(hoveredMode.label) : null;
 
@@ -176,15 +206,24 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
         }
     };
 
-    const handleSpin = () => {
-        if (isSpinning || activeModes.length === 0) return;
+    const pickWeightedSlice = () => {
+        if (activeSlices.length === 0) return null;
+        let r = Math.random() * totalActiveVotes;
+        for (const slice of activeSlices) {
+            r -= slice.weight;
+            if (r <= 0) return slice;
+        }
+        return activeSlices[activeSlices.length - 1];
+    };
 
-        const count = activeModes.length;
-        const winIndex = Math.floor(Math.random() * count);
-        const winner = activeModes[winIndex];
-        const sliceAngle = 360 / count;
-        const jitter = count > 1 ? (Math.random() - 0.5) * sliceAngle * 0.65 : 0;
-        const targetSliceAngle = (winIndex + 0.5) * sliceAngle + jitter;
+    const handleSpin = () => {
+        if (isSpinning || activeSlices.length === 0) return;
+
+        const winnerSlice = pickWeightedSlice();
+        if (!winnerSlice) return;
+        const winner = winnerSlice.mode;
+        const jitter = activeSlices.length > 1 ? (Math.random() - 0.5) * winnerSlice.sliceSpan * 0.65 : 0;
+        const targetSliceAngle = winnerSlice.midAngle + jitter;
         const desiredMod = (360 - (targetSliceAngle % 360) + 360) % 360;
 
         const currentMod = ((rotation % 360) + 360) % 360;
@@ -197,7 +236,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
         setHoveredMode(null);
         setLastSpunResult(null);
         setRotation(nextRotation);
-        scheduleSpinTicks(spinDurationMs, count);
+        scheduleSpinTicks(spinDurationMs, activeSlices.length);
 
         if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current);
         spinTimeoutRef.current = window.setTimeout(() => {
@@ -209,16 +248,15 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     };
 
     const handleStopSpin = () => {
-        if (!isSpinning || activeModes.length === 0) return;
+        if (!isSpinning || activeSlices.length === 0) return;
         if (spinTimeoutRef.current) window.clearTimeout(spinTimeoutRef.current);
         tickTimersRef.current.forEach((t) => window.clearTimeout(t));
         tickTimersRef.current = [];
 
-        const count = activeModes.length;
-        const winIndex = Math.floor(Math.random() * count);
-        const winner = activeModes[winIndex];
-        const sliceAngle = 360 / count;
-        const targetSliceAngle = (winIndex + 0.5) * sliceAngle;
+        const winnerSlice = pickWeightedSlice();
+        if (!winnerSlice) return;
+        const winner = winnerSlice.mode;
+        const targetSliceAngle = winnerSlice.midAngle;
         const desiredMod = (360 - (targetSliceAngle % 360) + 360) % 360;
         const currentMod = ((rotation % 360) + 360) % 360;
         const delta = (desiredMod - currentMod + 360) % 360;
@@ -253,8 +291,6 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
     };
 
     if (!isOpen) return null;
-
-    const sliceAngle = activeModes.length > 0 ? 360 / activeModes.length : 360;
 
     return (
         <div
@@ -397,10 +433,7 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                 </text>
                                             </g>
                                         ) : (
-                                            activeModes.map((mode, idx) => {
-                                                const startAngle = idx * sliceAngle;
-                                                const endAngle = (idx + 1) * sliceAngle;
-                                                const midAngle = startAngle + sliceAngle / 2;
+                                            activeSlices.map(({ mode, sliceSpan, startAngle, endAngle, midAngle }, idx) => {
                                                 const isHardcoreSlice = mode.label.trim().toUpperCase() === 'HARDCORE RÄVELLYS';
                                                 const isImpostorSlice = mode.label.trim().toLowerCase() === 'impostor';
                                                 const isRegionSlice = mode.label.trim().toLowerCase() === 'region draft';
@@ -422,14 +455,14 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                     ? HELL_SLICE_ACCENT_BORDERS
                                                     : SLICE_ACCENT_BORDERS;
 
-                                                // Dynamic text truncation & font sizing based on wedge count
-                                                const maxChars = activeModes.length > 10 ? 14 : activeModes.length > 6 ? 18 : 22;
+                                                // Dynamic text truncation & font sizing based on slice angle width
+                                                const maxChars = sliceSpan < 26 ? 12 : sliceSpan < 42 ? 16 : 22;
                                                 const displayLabel =
                                                     mode.label.length > maxChars
                                                         ? `${mode.label.slice(0, maxChars - 1)}…`
                                                         : mode.label;
                                                 const fontSize =
-                                                    activeModes.length > 10 ? 12 : activeModes.length > 6 ? 14 : 15.5;
+                                                    sliceSpan < 24 ? 11 : sliceSpan < 40 ? 13 : 15.5;
 
                                                 return (
                                                     <g
@@ -561,11 +594,33 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                 : 'bg-slate-800/40 border-blue-900/60'
                         }`}
                     >
-                        <div className="flex items-center justify-between mb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span className="text-sm font-semibold text-slate-100">
                                 Wheel Options ({activeModes.length}/{modes.length})
+                                {totalActiveVotes > activeModes.length && (
+                                    <span className="ml-1.5 text-xs font-normal text-blue-300">
+                                        · {totalActiveVotes} votes
+                                    </span>
+                                )}
                             </span>
-                            <div className="flex items-center gap-3 text-xs">
+                            <div className="flex items-center gap-2.5 text-xs">
+                                {modes.some((m) => getNormalizedVotes(m.votes) !== 1) && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setVoteDrafts({});
+                                                onResetAllVotes();
+                                            }}
+                                            disabled={isSpinning}
+                                            className="text-amber-300 hover:text-[#fcc96b] transition-colors disabled:opacity-40"
+                                            title="Reset all mode votes back to 1"
+                                        >
+                                            Reset votes
+                                        </button>
+                                        <span className="text-blue-800" aria-hidden="true">·</span>
+                                    </>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => onSetAllEnabled(true)}
@@ -626,6 +681,14 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                             ) : (
                                 modes.map((mode) => {
                                     const description = !mode.isCustom ? getModeDescription(mode.label) : null;
+                                    const votes = getNormalizedVotes(mode.votes);
+                                    const draftValue = voteDrafts[mode.id];
+                                    const inputValue = draftValue !== undefined ? draftValue : String(votes);
+                                    const chancePercent =
+                                        mode.enabled && totalActiveVotes > 0
+                                            ? Math.round((votes / totalActiveVotes) * 100)
+                                            : 0;
+
                                     return (
                                         <li
                                             key={mode.id}
@@ -663,18 +726,113 @@ export const ModeWheelModal: React.FC<ModeWheelModalProps> = ({
                                                 </span>
                                                 <span className="text-sm truncate">{mode.label}</span>
                                             </label>
-                                            {mode.isCustom && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onRemoveMode(mode.id)}
-                                                    disabled={isSpinning}
-                                                    className="p-1 text-slate-400 hover:text-red-400 rounded transition-colors disabled:opacity-40 shrink-0"
-                                                    title={`Remove ${mode.label}`}
-                                                    aria-label={`Remove ${mode.label}`}
+
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {mode.enabled && totalActiveVotes > 0 && (
+                                                    <span
+                                                        className="text-[11px] text-blue-300/80 tabular-nums w-8 text-right hidden sm:inline"
+                                                        title={`${votes} ${votes === 1 ? 'vote' : 'votes'} (${chancePercent}% chance)`}
+                                                    >
+                                                        {chancePercent}%
+                                                    </span>
+                                                )}
+                                                <div
+                                                    className={`inline-flex items-center rounded-md border overflow-hidden ${
+                                                        isHellMode
+                                                            ? 'bg-stone-950/90 border-red-900/70'
+                                                            : 'bg-slate-900/90 border-blue-800/80'
+                                                    }`}
+                                                    title={`Votes for ${mode.label} (weight on wheel)`}
                                                 >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
-                                            )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setVoteDrafts((prev) => {
+                                                                const next = { ...prev };
+                                                                delete next[mode.id];
+                                                                return next;
+                                                            });
+                                                            onUpdateModeVotes(mode.id, Math.max(1, votes - 1));
+                                                        }}
+                                                        disabled={isSpinning || votes <= 1}
+                                                        className="w-6 h-6 flex items-center justify-center text-slate-300 hover:text-white hover:bg-blue-800/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                                        aria-label={`Decrease votes for ${mode.label}`}
+                                                    >
+                                                        <Minus className="w-3 h-3" />
+                                                    </button>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        value={inputValue}
+                                                        disabled={isSpinning}
+                                                        onChange={(e) => {
+                                                            const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+                                                            setVoteDrafts((prev) => ({ ...prev, [mode.id]: digits }));
+                                                            if (digits !== '') {
+                                                                const parsed = parseInt(digits, 10);
+                                                                if (parsed >= 1) {
+                                                                    onUpdateModeVotes(mode.id, Math.min(99, parsed));
+                                                                }
+                                                            }
+                                                        }}
+                                                        onBlur={() => {
+                                                            const raw = voteDrafts[mode.id];
+                                                            setVoteDrafts((prev) => {
+                                                                const next = { ...prev };
+                                                                delete next[mode.id];
+                                                                return next;
+                                                            });
+                                                            if (raw !== undefined) {
+                                                                const parsed = parseInt(raw, 10);
+                                                                const clamped = Number.isFinite(parsed) && parsed >= 1 ? Math.min(99, parsed) : 1;
+                                                                onUpdateModeVotes(mode.id, clamped);
+                                                            }
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') {
+                                                                e.currentTarget.blur();
+                                                            } else if (e.key === 'ArrowUp') {
+                                                                e.preventDefault();
+                                                                onUpdateModeVotes(mode.id, Math.min(99, votes + 1));
+                                                            } else if (e.key === 'ArrowDown') {
+                                                                e.preventDefault();
+                                                                onUpdateModeVotes(mode.id, Math.max(1, votes - 1));
+                                                            }
+                                                        }}
+                                                        aria-label={`Votes for ${mode.label}`}
+                                                        className="w-8 h-6 text-center text-xs font-semibold tabular-nums bg-transparent text-slate-100 focus:outline-none focus:bg-blue-950/80 disabled:opacity-50"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setVoteDrafts((prev) => {
+                                                                const next = { ...prev };
+                                                                delete next[mode.id];
+                                                                return next;
+                                                            });
+                                                            onUpdateModeVotes(mode.id, Math.min(99, votes + 1));
+                                                        }}
+                                                        disabled={isSpinning || votes >= 99}
+                                                        className="w-6 h-6 flex items-center justify-center text-slate-300 hover:text-white hover:bg-blue-800/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                                        aria-label={`Increase votes for ${mode.label}`}
+                                                    >
+                                                        <Plus className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+
+                                                {mode.isCustom && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onRemoveMode(mode.id)}
+                                                        disabled={isSpinning}
+                                                        className="p-1 text-slate-400 hover:text-red-400 rounded transition-colors disabled:opacity-40 shrink-0"
+                                                        title={`Remove ${mode.label}`}
+                                                        aria-label={`Remove ${mode.label}`}
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
                                         </li>
                                     );
                                 })
